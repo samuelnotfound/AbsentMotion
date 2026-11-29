@@ -241,6 +241,15 @@ fun EditorState.skipForward() {
     if (next == null || (next >= scene.lastFrame && next != layerEnd)) parkAtEnd() else stepTo(next)
 }
 
+internal fun EditorState.trimWorkAreaToPlayhead(start: Boolean) {
+    playing = false
+    val here = frame
+    edit { scene ->
+        if (start) scene.withWorkArea(here.coerceAtMost(scene.workAreaEndFrame - 1), scene.workAreaEndFrame)
+        else scene.withWorkArea(scene.workAreaStartFrame, here + 1)
+    }
+}
+
 internal fun EditorState.separateTransformDimensions(ref: PropRef) {
     endGesture()
     val layer = selected?.takeUnless { it.locked } ?: return
