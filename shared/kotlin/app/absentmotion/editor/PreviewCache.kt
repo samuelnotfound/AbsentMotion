@@ -454,7 +454,7 @@ object PreviewCache {
         phase = Phase.Ready
         val target = store ?: return
         if (frame in target) return
-        fun accept() = target === store && !paused && phase == Phase.Ready && next.matchesFrames(keyOf(state))
+        fun accept() = state.settings.backgroundPreview && target === store && !paused && phase == Phase.Ready && next.matchesFrames(keyOf(state))
         val pixels = state.engine.capturePreviewFrame(next.scene, next.scene.frameStart(frame), width, height, true, next.camera,
             accept = ::accept) ?: return
         val encoded = try {

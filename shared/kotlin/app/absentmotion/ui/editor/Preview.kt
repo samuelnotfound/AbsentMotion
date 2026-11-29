@@ -200,7 +200,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     LaunchedEffect(state, context) {
         snapshotFlow {
             val ready = exactFrame
-            if (!state.playing && ready.timeMs == state.timeMs && state.previewChange == null)
+            if (state.settings.backgroundPreview && !state.playing && ready.timeMs == state.timeMs && state.previewChange == null)
                 PreviewCache.keyOf(state) to state.frame else null
         }.conflate().collect { request ->
             request?.let { (key, frame) -> PreviewCache.captureScrubFrame(state, context, key, frame) }

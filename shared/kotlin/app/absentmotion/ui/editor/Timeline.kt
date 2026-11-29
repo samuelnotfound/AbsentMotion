@@ -751,7 +751,7 @@ internal object TimelineMath {
         return if (best >= 0) MoveTarget(best, best) else MoveTarget(nearestFrame(clamped, fps).coerceIn(0, limit), null)
     }
 
-    fun moveTarget(wantedMs: Float, spanMs: Float, spanFrames: Int, targets: Collection<Int>, fps: Int, zoneMs: Float): MoveTarget {
+    fun moveTarget(wantedMs: Float, spanMs: Float, spanFrames: Int, targets: Collection<Int>, fps: Int, zoneMs: Float, firstFrame: Int = 0): MoveTarget {
         val snapped = listOf(0f to 0, spanMs to spanFrames).flatMap { (offsetMs, offsetFrames) ->
             targets.map { hit -> Triple(hit - offsetFrames, hit, abs(frameTimeMs(hit, fps) - wantedMs - offsetMs)) }
         }.filter { it.first >= firstFrame && it.third <= zoneMs }.minByOrNull { it.third }
@@ -3056,24 +3056,6 @@ private fun DrawScope.drawKeyframes(frames: List<Int>, time: TimeScale, left: Fl
             val x = time.keyX(frame)
             if (x !in left..right || x !in -5.dp.toPx()..size.width + 5.dp.toPx()) continue
             drawTimelineKeyAt(outline, x, centre, active, frame in selected, frame == playhead)
-        }
-    }
-}
-
-private fun DrawScope.drawOtherKeys(frames: List<Int>, scene: Scene, time: TimeScale, left: Float, right: Float, centre: Float, outline: Path) {
-    if (frames.isEmpty()) return
-    val half = Offset(KeyFaint.width.toPx() / 2, KeyFaint.height.toPx() / 2)
-    clipRect(left = max(left, 0f), right = min(right + 5.dp.toPx(), size.width)) {
-        for (keyFrame in frames) {
-            val x = time.x(scene.frameStart(keyFrame).toFloat())
-            if (x < -half.x || x > size.width + half.x) continue
-            outline.rewind()
-            outline.moveTo(x, centre - half.y)
-            outline.lineTo(x + half.x, centre)
-            outline.lineTo(x, centre + half.y)
-            outline.lineTo(x - half.x, centre)
-            outline.close()
-            drawPath(outline, Color.White.copy(alpha = 0.4f))
         }
     }
 }
