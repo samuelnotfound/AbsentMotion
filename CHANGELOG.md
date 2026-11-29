@@ -11,9 +11,9 @@ Versions before 2.0.0 were never published or numbered. The entry for 1.0.0 stan
 ### Added
 
 - **3D Size**. Use the X, Y, and Z rulers or the canvas handles to adjust scale. Separate Dimensions gives Z its own keyframes and curves.
-- **Scrub frame cache**. Recently viewed frames are stored losslessly, and the cache retains unaffected frames after an edit.
+- **Scrub frame cache**. The editor prepares lossless frames around the playhead while idle, prioritizes the playhead when it moves, and keeps unaffected frames after edits. The cache uses disk when memory fills.
 
-- **Timeline work area**. Drag the solid, themed handles on the shaded ruler band to set the playback range. Use **Pre-render** to render that range. Resizing the work area keeps valid cached frames, so expanding it only renders missing frames. Green marks show frames in memory and blue marks show frames on disk.
+- **Timeline work area**. Drag the solid, themed handles on the shaded ruler band to set the playback range. Use **Pre-render** to render that range. The work area is ready when every frame is cached. Resizing the work area keeps valid cached frames, so expanding it only renders missing frames. Green marks show frames in memory and blue marks show frames on disk.
 - **Timeline keyframe tracks**. Open a layer's disclosure to see animated properties, then collapse Transform or an individual effect. Tap a property to open its editor. Hold and drag in empty property lanes to box-select keys in the same scene, then move them together. Drag property keyframes past a layer’s in or out point without changing the clip’s timing. Active keyframes are filled and other keyframes have a hollow diamond. The active property's keys are highlighted and all other keys stay visible faintly, including on unselected clips. The playhead stays above expanded tracks.
 - **Expandable groups**. See and scroll through child clips and their property tracks in the parent timeline. Each child has a thumbnail in the sidebar and its name on the clip bar. Tap a child clip to edit its properties in the parent preview. Drag a child clip to move it in time or reorder it among its siblings. On touch screens, hold the clip to start dragging. Hold and drag across child thumbnails to select siblings.
 - **3D viewer controls**. Move, size, and rotate layers with larger, clearer handles that follow their axes. The far sides of rotation rings and movement handles remain visible through the layer. Adjust the three-axis pivot in the viewer and snap it to the layer edges, center, or zero depth.
@@ -40,7 +40,7 @@ Versions before 2.0.0 were never published or numbered. The entry for 1.0.0 stan
 
 ### Fixed
 
-- **Preview rendering**. The project view uses the output renderer and full shutter sampling. The preview waits for the requested frame before presenting it.
+- **Preview rendering**. The project view uses the output renderer and full shutter sampling. The live preview stays visible while a completed frame is prepared.
 - **Spatial layers**. Depth scale participates in pivot projection and motion. Scatter and other spatial geometry can participate in piece depth ordering without a separate project setting.
 - **Group attachments**. Child layers can attach to siblings in the same group.
 

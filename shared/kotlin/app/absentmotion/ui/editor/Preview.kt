@@ -124,11 +124,13 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
 import app.absentmotion.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.absentmotion.ui.HoldName
 
 internal val EditorState.livePanel get() = if (showsLayerInspector) panel else EditorPanel.Tools
@@ -192,18 +194,25 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val usable = rememberUpdatedState(cacheUsable)
     val cachedPlaying = remember(state) { derivedStateOf { usable.value && state.playing && PreviewCache.covers(state.frame) } }
     val live = remember { LiveHandoff() }
-    val exactFrame by state.engine.rendered.collectAsState()
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     SideEffect {
         PreviewCache.checkerCell = 25f * (if (refPx > 0f) refPx else size.width / 1080f) / (scale / viewZoom).coerceAtLeast(0.001f)
     }
-    LaunchedEffect(state, context) {
-        snapshotFlow {
-            val ready = exactFrame
-            if (state.settings.backgroundPreview && !state.playing && ready.timeMs == state.timeMs && state.previewChange == null)
-                PreviewCache.keyOf(state) to state.frame else null
-        }.conflate().collect { request ->
-            request?.let { (key, frame) -> PreviewCache.captureScrubFrame(state, context, key, frame) }
+    LaunchedEffect(state, context, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snapshotFlow {
+                if (state.settings.backgroundPreview && !state.playing && !state.exportOpen &&
+                    PreviewCache.phase != PreviewCache.Phase.Rendering && !PreviewCache.paused && size.width > 0 &&
+                    state.previewChange == null && state.editorCamera == null && state.drawing == null &&
+                    state.soloMode == 0 && !state.pixelMode && state.scene.layers.isNotEmpty())
+                    Triple(PreviewCache.keyOf(state, mediaRevision), state.frame, PreviewCache.checkerCell) else null
+            }.collectLatest { request ->
+                if (request == null) return@collectLatest
+                delay(120)
+                val (key, frame, cell) = request
+                PreviewCache.prepareAround(state, context, key, frame, cell)
+            }
         }
     }
     LaunchedEffect(baseView, scene.node, state.previewChange) {
@@ -349,8 +358,6 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     }
     Box(modifier.background(Am.PreviewBg).onSizeChanged { size = it }.onGloballyPositioned { origin = it.positionInRoot() }.then(wheelView).then(middlePan).then(touchWatch)) {
         app.absentmotion.platform.SceneSurface(state.engine, divisor, size, Modifier.fillMaxSize(), stillKey = state) { state.previewSurface = it }
-        if (exactFrame.timeMs != state.timeMs || exactFrame.serial < live.requested)
-            Box(Modifier.matchParentSize().background(Am.PreviewBg))
         CachedFrame(state, cacheUsable, live, dx, dy, scene.width * scale, scene.height * scale)
         if (state.cameraMode && state.scene.depthOrder && state.settings.rotate3d && state.selected?.kind == "camera") {
             Text(

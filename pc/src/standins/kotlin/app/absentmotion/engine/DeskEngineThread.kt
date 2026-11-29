@@ -458,13 +458,13 @@ class EngineThread(private val background: Int, private val context: Context? = 
     }
 
     suspend fun capturePreviewFrame(document: Scene, timeMs: Int, width: Int, height: Int, accurateBlur: Boolean, camera: Boolean = true,
-                                    allowPlaying: Boolean = false, accept: () -> Boolean): ByteArray? {
+                                    allowPlaying: Boolean = false, decodeVideo: Boolean = false, accept: () -> Boolean): ByteArray? {
         if (closed || (playing && !allowPlaying) || mediaJob?.isActive == true || effectJob?.isActive == true || !accept() || !captureLock.tryLock()) return null
         try {
             return withContext(dispatcher) {
                 if (closed || (playing && !allowPlaying) || mediaScene != document || !accept()) return@withContext null
                 applyPending(timeMs)
-                if (!syncVideo(document, timeMs)) return@withContext null
+                if (!syncVideo(document, timeMs, strict = decodeVideo)) return@withContext null
                 val started = System.nanoTime()
                 engine().previewStill(timeMs.toDouble(), width, height, accurateBlur, camera).also { lastStillMs = (System.nanoTime() - started) / 1e6 }
             }

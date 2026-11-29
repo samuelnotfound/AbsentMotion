@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -367,7 +368,6 @@ object PreviewCache {
     private var rendered by mutableStateOf<CacheKey?>(null)
     var paused by mutableStateOf(false)
         private set
-    private var renderedArea by mutableStateOf<IntRange?>(null)
     private var storeSize = 0 to 0
     @Volatile private var store: FrameStore? = null
     @Volatile private var stopRequested = false
@@ -389,6 +389,7 @@ object PreviewCache {
         } else emptyList()
     var checkerCell by mutableFloatStateOf(25f)
     private var preparedCell = 0f
+    private var cleanedCache = false
     private val cleanup = CoroutineScope(Dispatchers.IO)
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
@@ -404,18 +405,18 @@ object PreviewCache {
         FramePlayer(built, width, height) {
             main.post {
                 if (store === built) {
-                    renderedArea = null
                     revise(force = true)
                 }
             }
         }
 
     fun preRender(state: EditorState, resources: Long = state.engine.mediaRevision.value): PreRender {
+        revision
         if (phase == Phase.Rendering) return PreRender.Rendering
         if (paused) return PreRender.None
         if (phase == Phase.Ready && key?.matchesFrames(keyOf(state, resources)) == true) {
             val area = state.scene.workArea
-            return if (renderedArea == area || store?.countIn(area) == area.frameCount) PreRender.Ready else PreRender.None
+            return if (store?.countIn(area) == area.frameCount) PreRender.Ready else PreRender.None
         }
         return if (rendered?.projectId == state.projectId) PreRender.Outdated else PreRender.None
     }
@@ -423,51 +424,93 @@ object PreviewCache {
     fun keyOf(state: EditorState, resources: Long = state.engine.mediaRevision.value) =
         CacheKey(state.projectId, state.scene, 1, state.settings.androidEmoji, resources, true, state.groupPath, state.cameraMode)
 
-    suspend fun captureScrubFrame(state: EditorState, context: Context, next: CacheKey, frame: Int) {
-        if (state.playing || state.previewChange != null || paused || phase == Phase.Rendering ||
-            state.editorCamera != null || !next.camera && next.scene.layers.any { it.kind == "camera" } ||
-            frame !in 0..next.scene.lastFrame || !next.matchesFrames(keyOf(state))) return
+    private fun openStore(context: Context, first: Int, width: Int, height: Int): FrameStore {
+        val app = context.applicationContext
+        val manager = app.getSystemService(ActivityManager::class.java)
+        val memory = storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)
+        val folder = app.cacheDir
+        if (!cleanedCache) {
+            cleanedCache = true
+            val previous = folder.listFiles { entry -> entry.name.startsWith(CACHE_PREFIX) }
+            cleanup.launch { previous?.forEach { it.deleteRecursively() } }
+        }
+        val disk = diskBudget(folder.usableSpace)
+        val spill = if (disk > 0L) java.io.File(folder, CACHE_PREFIX + System.nanoTime()).takeIf { it.mkdir() } else null
+        return FrameStore(first, memory + (if (spill != null) disk else 0L), spill = spill, memoryBudget = memory)
+    }
+
+    suspend fun prepareAround(state: EditorState, context: Context, next: CacheKey, at: Int, cell: Float) {
+        fun wanted() = state.settings.backgroundPreview && !state.playing && !state.exportOpen &&
+            !paused && phase != Phase.Rendering && state.previewChange == null && state.editorCamera == null &&
+            state.frame == at && next.matchesFrames(keyOf(state)) && next.scene.workArea == state.scene.workArea &&
+            checkerCell == cell
+        if (!wanted() || !next.camera && next.scene.layers.any { it.kind == "camera" } || at !in 0..next.scene.lastFrame) return
         val width = next.scene.width
         val height = next.scene.height
-        if (width <= 0 || height <= 0 || !heapRoom(width.toLong() * height * 12)) return
+        val needed = width.toLong() * height * 12
+        if (width <= 0 || height <= 0 || !heapRoom(needed)) return
         val size = width to height
-        val cell = checkerCell
         val before = key
         if (before != null && before.copy(scene = next.scene) == next && storeSize == size && preparedCell == cell) {
             if (!before.matchesFrames(next)) {
-                val dirty = previewDirtyRanges(before.scene, next.scene)
-                store?.removeWhere { frame -> dirty.any { frame in it } }
+                val dirty = withContext(Dispatchers.Default) { previewDirtyRanges(before.scene, next.scene) }
+                if (!wanted() || key !== before) return
+                store?.removeWhere { frame -> frame > next.scene.lastFrame || dirty.any { frame in it } }
                 player?.drop()
-                renderedArea = null
                 revise(force = true)
             }
         } else {
             clear()
-            val manager = context.getSystemService(ActivityManager::class.java)
-            val memory = storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)
-            store = FrameStore(frame, memory)
+            val mine = generation
+            val built = openStore(context, at, width, height)
+            if (!wanted() || mine != generation) {
+                built.close()
+                return
+            }
+            store = built
             storeSize = size
             preparedCell = cell
-            player = store?.let { createPlayer(it, width, height) }
+            player = createPlayer(built, width, height)
         }
         key = next
         phase = Phase.Ready
         val target = store ?: return
-        if (frame in target) return
-        fun accept() = state.settings.backgroundPreview && target === store && !paused && phase == Phase.Ready && next.matchesFrames(keyOf(state))
-        val pixels = state.engine.capturePreviewFrame(next.scene, next.scene.frameStart(frame), width, height, true, next.camera,
-            accept = ::accept) ?: return
-        val encoded = try {
-            withContext(Dispatchers.Default) {
-                val encoder = Encoder(width, height)
-                try { encoder.encode(pixels, cell) } finally { encoder.bitmap.recycle() }
+        fun accept() = target === store && wanted()
+        val order = previewWorkAreaOrder(next.scene.workArea, at)
+        val encoder = try { Encoder(width, height) } catch (_: OutOfMemoryError) { return }
+        try {
+            for (frame in order) {
+                if (!accept() || !heapRoom(needed)) break
+                if (frame in target) continue
+                val ms = next.scene.frameStart(frame)
+                val pixels = try {
+                    state.engine.capturePreviewFrame(next.scene, ms, width, height, next.accurateBlur, next.camera,
+                        decodeVideo = true, accept = ::accept)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Cannot prepare frame $frame", e)
+                    null
+                }
+                if (pixels != null && accept()) {
+                    val encoded = withContext(Dispatchers.Default) { encoder.encode(pixels, cell) }
+                    if (encoded == null || !accept()) break
+                    withContext(Dispatchers.IO) {
+                        while (!target.put(frame, encoded)) {
+                            if (!target.evictFarther(at, frame)) return@withContext false
+                        }
+                        true
+                    }.let { if (!it) return }
+                    revise()
+                }
+                delay(24)
             }
-        } catch (_: OutOfMemoryError) { return } ?: return
-        if (!accept()) return
-        while (!target.put(frame, encoded)) {
-            if (!target.evictFarther(state.frame, frame)) return
+        } catch (_: OutOfMemoryError) {
+            Log.w(TAG, "Not enough memory to prepare nearby frames")
+        } finally {
+            encoder.bitmap.recycle()
+            if (target === store) revise(force = true)
         }
-        revise(force = true)
     }
 
     fun render(state: EditorState, context: Context, scope: CoroutineScope) {
@@ -476,13 +519,7 @@ object PreviewCache {
         val scene = state.scene
         val width = scene.width.coerceAtLeast(1)
         val height = scene.height.coerceAtLeast(1)
-        val manager = app.getSystemService(ActivityManager::class.java)
-        val memory = storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)
-        val folder = app.cacheDir
-        val onDisk = runCatching { diskBudget(folder.usableSpace) }.getOrDefault(0L)
-        val budget = maxOf(memory, onDisk)
         val range = scene.workArea
-        val expected = framesThatFit(budget, width, height).coerceAtMost(range.frameCount)
         val next = keyOf(state)
         val cell = checkerCell
         val kept = store?.takeIf {
@@ -494,7 +531,6 @@ object PreviewCache {
             paused = false
             key = next
             rendered = next
-            renderedArea = range
             revise(force = true)
             toast(app, app.getString(R.string.preview_cache_ready_range, timecode(range.first, scene.fps), timecode(range.last + 1, scene.fps)))
             return
@@ -505,7 +541,7 @@ object PreviewCache {
             memoryStopped = false
             player?.close()
             player = null
-            progress = (covered.toFloat() / expected).coerceAtMost(0.99f)
+            progress = (covered.toFloat() / range.frameCount).coerceAtMost(0.99f)
         }
         preparedCell = cell
         state.playing = false
@@ -515,15 +551,12 @@ object PreviewCache {
             var made: FrameStore? = null
             try {
                 val started = System.nanoTime()
-                val built = kept ?: withContext(Dispatchers.IO) {
-                    folder.listFiles { f -> f.name.startsWith(CACHE_PREFIX) }?.forEach { it.delete() }
-                    if (onDisk > memory) runCatching { FrameStore(range.first, budget, java.io.File(folder, CACHE_PREFIX + System.nanoTime() + ".bin")) }.getOrNull() else null
-                } ?: FrameStore(range.first, memory)
+                val built = kept ?: openStore(app, range.first, width, height)
                 made = built
                 building = built
                 var resources = next.resources
                 val outcome = try {
-                    withContext(Dispatchers.Default) { renderFrames(state.engine, scene, range, expected, covered, width, height, cell, next.accurateBlur, next.camera, built) { resources = it } }
+                    withContext(Dispatchers.Default) { renderFrames(state.engine, scene, range, covered, width, height, cell, next.accurateBlur, next.camera, built) { resources = it } }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: OutOfMemoryError) {
@@ -536,7 +569,7 @@ object PreviewCache {
                 val ms = (System.nanoTime() - started) / 1e6
                 val per = built.count.coerceAtLeast(1)
                 Log.i(TAG, "render %s frames=%d of %d size=%dx%d bytes=%d avg=%d budget=%d ms=%.0f perFrame=%.1f still=%.1f encode=%.1f".format(
-                    outcome, built.countIn(range), range.frameCount, width, height, built.bytes, built.bytes / per, budget, ms, ms / per, stillNs / 1e6 / per, encodeNs / 1e6 / per))
+                    outcome, built.countIn(range), range.frameCount, width, height, built.bytes, built.bytes / per, built.budget, ms, ms / per, stillNs / 1e6 / per, encodeNs / 1e6 / per))
                 finish(app, next.copy(resources = resources), built, width, height, outcome, range, scene.fps, state.scene.workArea != range)
             } finally {
                 if (building === made) building = null
@@ -561,7 +594,7 @@ object PreviewCache {
     @Volatile private var stillNs = 0L
     @Volatile private var encodeNs = 0L
 
-    private suspend fun renderFrames(engine: EngineThread, scene: Scene, range: IntRange, expected: Int, covered: Int, width: Int, height: Int, cell: Float, accurateBlur: Boolean, camera: Boolean, built: FrameStore,
+    private suspend fun renderFrames(engine: EngineThread, scene: Scene, range: IntRange, covered: Int, width: Int, height: Int, cell: Float, accurateBlur: Boolean, camera: Boolean, built: FrameStore,
                                      ready: (Long) -> Unit): Outcome =
         engine.exportSession(scene.toXml(), Smoothing(), scene.fps) {
             ready(engine.mediaRevision.value)
@@ -572,14 +605,21 @@ object PreviewCache {
                 coroutineScope {
                     var pending: Pair<Int, Deferred<ByteArray?>>? = null
                     var filled = covered
+                    var missing = false
                     suspend fun keep(): Outcome? {
                         val (frame, previous) = pending ?: return null
                         pending = null
-                        val bytes = previous.await() ?: return Outcome.Failed
-                        if (!built.put(frame, bytes)) return Outcome.Full
+                        val bytes = previous.await()
+                        if (bytes == null) {
+                            missing = true
+                            return null
+                        }
+                        if (!built.put(frame, bytes)) {
+                            built.removeWhere { it !in range }
+                            if (!built.put(frame, bytes)) return Outcome.Full
+                        }
                         filled++
-                        val fit = if (built.bytes > 0) (built.budget.toDouble() * built.count / built.bytes).toInt() else expected
-                        progress = (filled.toFloat() / fit.coerceIn(1, range.frameCount)).coerceAtMost(0.99f)
+                        progress = (filled.toFloat() / range.frameCount).coerceAtMost(0.99f)
                         return null
                     }
                     var index = 0
@@ -588,17 +628,27 @@ object PreviewCache {
                         if (frame in built) continue
                         if (!heapRoom(width.toLong() * height * 12)) return@coroutineScope keep() ?: Outcome.Full
                         val started = System.nanoTime()
-                        val pixels = previewStill(scene.frameStart(frame), width, height, accurateBlur, camera)
+                        val pixels = try {
+                            previewStill(scene.frameStart(frame), width, height, accurateBlur, camera)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Cannot render work-area frame $frame", e)
+                            null
+                        }
                         stillNs += System.nanoTime() - started
                         keep()?.let { return@coroutineScope it }
-                        if (pixels == null) return@coroutineScope Outcome.Failed
+                        if (pixels == null) {
+                            missing = true
+                            continue
+                        }
                         val encoder = encoders[index++ and 1]
                         pending = frame to async(Dispatchers.Default) {
                             val began = System.nanoTime()
                             encoder.encode(pixels, cell).also { encodeNs += System.nanoTime() - began }
                         }
                     }
-                    keep() ?: Outcome.Done
+                    keep() ?: if (missing) Outcome.Failed else Outcome.Done
                 }
             } finally {
                 encoders.forEach { it.bitmap.recycle() }
@@ -629,7 +679,6 @@ object PreviewCache {
         key = next
         paused = outcome == Outcome.Stopped && !memoryStopped && !areaChanged
         rendered = if (paused) null else next
-        renderedArea = if (paused) null else area
         storeSize = width to height
         player = createPlayer(built, width, height)
         phase = Phase.Ready
@@ -674,7 +723,6 @@ object PreviewCache {
         if (previousStore?.hasSpill == true) cleanup.launch { previousStore.close() } else previousStore?.close()
         key = null
         paused = false
-        renderedArea = null
         player?.close()
         player = null
         phase = Phase.Empty
@@ -684,7 +732,7 @@ object PreviewCache {
 
     fun trim(level: Int) {
         if (level == RUNNING_LOW || level == RUNNING_CRITICAL) {
-            if (phase == Phase.Rendering && building?.onDisk != true) {
+            if (phase == Phase.Rendering && building?.hasSpill != true) {
                 memoryStopped = true
                 cancel()
                 Log.i(TAG, "rendering stopped early at trim level $level")

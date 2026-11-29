@@ -649,7 +649,8 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         try {
             applyPending()
             val v = view ?: return
-            if (mediaScene?.let { videos?.previewReady(it, v.timeMs, playing) } == false) return pauseWatch()
+            val exact = mediaScene?.let { videos?.previewReady(it, v.timeMs, playing) } != false
+            if (!exact && mediaScene?.let { videos?.previewShown(it, v.timeMs, playing) } == false) return pauseWatch()
             if (target != 0L) {
                 val native = engine()
                 if (watchPaused) {
@@ -667,7 +668,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     if (RenderStats.recording) RenderStats.add((System.nanoTime() - started) / 1e6, v.timeMs)
                     renders++
                     if (presentedTo.value !== surface) presentedTo.value = surface
-                    renderedView.value = RenderedView(shownSerial, v.timeMs)
+                    if (exact) renderedView.value = RenderedView(shownSerial, v.timeMs)
                 }
             }
         } catch (e: Exception) {
@@ -680,25 +681,41 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     }
 
     suspend fun capturePreviewFrame(document: Scene, timeMs: Int, width: Int, height: Int, accurateBlur: Boolean, camera: Boolean = true,
-                                    allowPlaying: Boolean = false, accept: () -> Boolean): ByteArray? {
+                                    allowPlaying: Boolean = false, decodeVideo: Boolean = false, accept: () -> Boolean): ByteArray? {
         if (closed || (playing && !allowPlaying) || mediaJob?.isActive == true || fontJob?.isActive == true || effectJob?.isActive == true || !accept() || !captureLock.tryLock()) return null
+        var engaged = false
+        var redecoding = false
         try {
-            return withContext(dispatcher) {
-                if (closed || capturing || (playing && !allowPlaying) || target == 0L || mediaScene != document || !accept()) return@withContext null
+            val ready = withContext(dispatcher) {
+                if (closed || capturing || (playing && !allowPlaying) || target == 0L || mediaScene != document || !accept()) return@withContext false
                 applyPending()
-                if (videos?.previewReady(document, timeMs, false) == false) return@withContext null
+                redecoding = videos?.previewReady(document, timeMs, false) == false
+                if (redecoding && !decodeVideo) return@withContext false
                 capturing = true
-                try {
-                    prepareTextTime(timeMs)
-                    val started = System.nanoTime()
-                    engine().previewStill(timeMs.toDouble(), width, height, accurateBlur, camera).also { lastStillMs = (System.nanoTime() - started) / 1e6 }
-                } finally {
-                    capturing = false
-                    prepareTextTime(requestedView?.timeMs ?: 0)
-                }
+                engaged = true
+                true
             }
+            if (!ready) return null
+            suspend fun still(): ByteArray? = withContext(dispatcher) {
+                if (closed || mediaScene != document || !accept()) return@withContext null
+                prepareTextTime(timeMs)
+                val started = System.nanoTime()
+                engine().previewStill(timeMs.toDouble(), width, height, accurateBlur, camera).also { lastStillMs = (System.nanoTime() - started) / 1e6 }
+            }
+            val library = videos
+            return if (redecoding && library != null) library.withExact(document, timeMs) { still() } else still()
         } finally {
-            captureLock.unlock()
+            try {
+                if (engaged) withContext(NonCancellable + dispatcher) {
+                    capturing = false
+                    if (!closed) {
+                        prepareTextTime(requestedView?.timeMs ?: 0)
+                        if (redecoding || pendingView.get() != null) requestRender()
+                    }
+                }
+            } finally {
+                captureLock.unlock()
+            }
         }
     }
 

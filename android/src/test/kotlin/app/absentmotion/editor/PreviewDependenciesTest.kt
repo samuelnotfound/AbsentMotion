@@ -13,6 +13,12 @@ class PreviewDependenciesTest {
             "<shape id=\"1\" startTime=\"0\" endTime=\"999\" label=\"A\">$first</shape>" +
             "<shape id=\"2\" startTime=\"4000\" endTime=\"5999\" label=\"B\">$second</shape></scene>"))
 
+    @Test fun idleCacheStartsAtThePlayheadThenCoversTheEntireWorkArea() {
+        assertEquals(listOf(4, 5, 6, 3, 7, 2), previewWorkAreaOrder(2..7, 4).toList())
+        assertEquals(listOf(0, 5, 6, 7), previewWorkAreaOrder(5..7, 0).toList())
+        assertEquals(listOf(9, 7, 6, 5), previewWorkAreaOrder(5..7, 9).toList())
+    }
+
     @Test fun aLocalEditRetainsAnUnchangedEarlierSection() {
         val ranges = previewDirtyRanges(scene(), scene(second = "<fillColor value=\"#ff00ff00\"/>"))
         assertTrue(ranges.any { 140 in it })

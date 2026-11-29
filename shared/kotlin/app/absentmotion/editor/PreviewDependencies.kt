@@ -25,6 +25,12 @@ internal fun previewOrder(last: Int, playhead: Int, run: Int = 1, first: Int = 0
     }
 }
 
+internal fun previewWorkAreaOrder(area: IntRange, playhead: Int): Sequence<Int> {
+    if (area.isEmpty()) return sequenceOf(playhead)
+    val nearest = playhead.coerceIn(area.first, area.last)
+    return sequenceOf(playhead, nearest).distinct() + previewOrder(area.last, nearest, first = area.first).asSequence()
+}
+
 private val workAreaAttrs = setOf("workAreaStart", "workAreaEnd")
 
 internal fun Scene.samePreviewFrames(other: Scene): Boolean =
