@@ -537,30 +537,33 @@ private fun SpatialSizeTab(state: EditorState, layer: Layer) {
     val separated = layer.scaleDimensionsSeparated
     val values = layer.scale
     fun select(which: Int) { state.inlineTransformAxis = which }
-    fun change(which: Int, value: (Float) -> Float, key: Any? = null) {
-        state.editSelected(key) {
-            val before = it.scale
-            val amount = value(before[which]).coerceIn(-1000f, 1000f)
-            val factor = if (before[which] == 0f) null else amount / before[which]
-            val after = FloatArray(3) { i ->
-                if (i == which) amount else if (it.scaleLinked && factor != null) before[i] * factor else before[i]
-            }
-            it.withTransform("scale", *after)
+    val drag = remember(layer.id) { FloatArray(4) }
+    fun change(which: Int, value: Float, key: Any? = null, start: FloatArray? = null) {
+        state.editSelected(key) { current ->
+            current.withScaleOnAxis(which, value.coerceIn(-1000f, 1000f), start ?: current.scale)
         }
     }
     fun type(which: Int) {
         select(which)
         state.keypad = KeypadRequest(listOf(KeypadField("XYZ"[which].toString(), values[which] * 100f, "%")), 0) {
-            change(which, { _ -> it[0] / 100f })
+            change(which, it[0] / 100f)
         }
     }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             TransformRulers(state, { if (axis == it || layer.scaleLinked && !separated) Am.Accent else Am.OnDark },
                 { formatFixed(values[it] * 100f, 1) + "%" }, ::type, ::select,
-                { which, dx -> change(which, { current -> current + dx / 100f }, "size-axis-$which") },
-                { which -> change(which, { 1f }) }, activeAxis = axis.takeIf { separated },
-                keyed = { layer.onKeyframe(PropRef.Scale.copy(component = it)) })
+                { which, dx ->
+                    drag[3] += dx / 100f
+                    change(which, drag[which] + drag[3], "size-axis-$which", drag.copyOf(3))
+                },
+                { which -> change(which, 1f) }, activeAxis = axis.takeIf { separated },
+                keyed = { layer.onKeyframe(PropRef.Scale.copy(component = it)) },
+                onStart = { which ->
+                    select(which)
+                    (state.selected?.scale?.takeIf { it.size == 3 } ?: values).copyInto(drag, endIndex = 3)
+                    drag[3] = 0f
+                })
         }
         Box(Modifier.align(Alignment.CenterHorizontally).size(26.dp).clip(PanelShape)
             .clickable { state.editSelected { it.withScaleLinked(!it.scaleLinked) } }, contentAlignment = Alignment.Center) {
@@ -865,7 +868,7 @@ private fun TransformRulers(
     state: EditorState, colour: (Int) -> Color, value: (Int) -> String, onType: (Int) -> Unit,
     onSelect: (Int) -> Unit, onDrag: (Int, Float) -> Unit, onReset: (Int) -> Unit, depthEnabled: Boolean = true,
     activeAxis: Int? = null, keyed: (Int) -> Boolean = { false },
-    fieldWidth: Dp = 167.px, fieldHeight: Dp = 70.px,
+    fieldWidth: Dp = 167.px, fieldHeight: Dp = 70.px, onStart: (Int) -> Unit = onSelect,
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 12.px, vertical = 12.px)) {
         for (which in transformAxisOrder) {
@@ -895,7 +898,7 @@ private fun TransformRulers(
                     onDrag = { dx -> onDrag(which, dx) },
                     onEnd = { state.endGesture() },
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    onStart = { onSelect(which) },
+                    onStart = { onStart(which) },
                     onReset = { onReset(which) }, enabled = enabled,
                 )
                 NumberBox(value(which), tint, Modifier.width(fieldWidth).height(fieldHeight),

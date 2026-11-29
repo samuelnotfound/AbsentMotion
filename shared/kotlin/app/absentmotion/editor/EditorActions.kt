@@ -256,7 +256,7 @@ internal fun EditorState.separateTransformDimensions(ref: PropRef) {
     val updated = when (ref) {
         PropRef.Location -> layer.withPositionDimensionsSeparated(true)
         PropRef.RotationXYZ -> layer.withRotationDimensionsSeparated(true)
-        PropRef.Scale -> layer.withScaleDimensionsSeparated(true)
+        PropRef.Scale -> layer.withScaleDimensionsSeparated(true)?.withScaleLinked(false)
         else -> return
     } ?: return
     editSelected { updated }

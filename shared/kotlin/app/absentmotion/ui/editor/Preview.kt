@@ -538,9 +538,8 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                                 val distance = travel.x * axis.x + travel.y * axis.y
                                 val factor = (1f + distance / 36.dp.toPx()).coerceIn(0.01f, 100f)
                                 val before = layer.scale
-                                val after = FloatArray(3) { if (layer.scaleLinked || scaleAxis == it) grownScale(before[it], factor) else before[it] }
                                 state.inlineTransformAxis = scaleAxis
-                                state.editSelected(TRANSFORM_GIZMO) { it.withTransform("scale", *after) }
+                                state.editSelected(TRANSFORM_GIZMO) { it.withScaleOnAxis(scaleAxis, grownScale(before[scaleAxis], factor), before) }
                             }
                             event.changes.forEach { it.consume() }
                         } else if (moved && pivotGrab != null) {
@@ -582,7 +581,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                                 val scaled = handleScale(handle, startQuad, (startQuad[0] + startQuad[2]) / 2f, position + handleGrab, startLayer.scale, 8.dp.toPx()) ?: continue
                                 val shift = (centreKept(startQuad, pivot, startLayer.scale, scaled) / currentScale).let { Pt(it.x, it.y) }.let { planeView?.unmapVector(it) ?: it }
                                 state.editSelected(key = "preview-handle") {
-                                    state.scene.withWorldLocation(startLayer, state.sampleMs) { x, y -> x + shift.x to y + shift.y }.withTransform("scale", scaled[0], scaled[1])
+                                    state.scene.withWorldLocation(startLayer, state.sampleMs) { x, y -> x + shift.x to y + shift.y }.withTransform("scale", *scaled)
                                 }
                                 continue
                             }
@@ -664,7 +663,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                                     state.scene.withWorldLocation(layer, state.sampleMs) { x, y -> x + move.x to y + move.y }
                                 } else {
                                     state.scene.withWorldLocation(layer, state.sampleMs) { x, y -> about.x + (x - about.x) * zoom + move.x to about.y + (y - about.y) * zoom + move.y }
-                                        .withTransform("scale", grownScale(layer.scale[0], zoom), grownScale(layer.scale[1], zoom))
+                                        .withTransform("scale", *layer.scale.map { grownScale(it, zoom) }.toFloatArray())
                                 }
                             }
                         }
@@ -846,7 +845,7 @@ internal fun handleScale(handle: Int, corners: List<Offset>, pivot: Offset, now:
     if (handle < 4) {
         if (grabbed.getDistance() < reach) return null
         val factor = ((now - pivot).getDistance() / grabbed.getDistance()).coerceAtLeast(0.01f)
-        return floatArrayOf(start[0] * factor, start[1] * factor)
+        return FloatArray(start.size) { start[it] * factor }
     }
     val axis = handlesOf(corners)[handle] - (corners[0] + corners[2]) / 2f
     val length = axis.getDistance()
@@ -854,7 +853,8 @@ internal fun handleScale(handle: Int, corners: List<Offset>, pivot: Offset, now:
     val along = (grabbed.x * axis.x + grabbed.y * axis.y) / length
     if (abs(along) < reach) return null
     val factor = (((now - pivot).x * axis.x + (now - pivot).y * axis.y) / length / along).coerceAtLeast(0.01f)
-    return if (handle % 2 == 0) floatArrayOf(start[0], start[1] * factor) else floatArrayOf(start[0] * factor, start[1])
+    val axisIndex = if (handle % 2 == 0) 1 else 0
+    return start.copyOf().also { it[axisIndex] *= factor }
 }
 
 internal fun centreKept(corners: List<Offset>, pivot: Offset, start: FloatArray, scaled: FloatArray): Offset {
@@ -895,7 +895,7 @@ private fun wheelScaleLayer(state: EditorState, at: Offset, factor: Float, plane
     val about = ((at - offset) / scale).let { Pt(it.x, it.y) }.let { planeView?.inverseMap(it) ?: it }
     state.editSelected(key = WHEEL_KEY) { layer ->
         state.scene.withWorldLocation(layer, state.sampleMs) { x, y -> about.x + (x - about.x) * factor to about.y + (y - about.y) * factor }
-            .withTransform("scale", layer.scale[0] * factor, layer.scale[1] * factor)
+            .withTransform("scale", *layer.scale.map { grownScale(it, factor) }.toFloatArray())
     }
 }
 

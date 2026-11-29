@@ -448,6 +448,22 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         return copy(node = node.with("scaleLinked", if (linked) null else "false"))
     }
 
+    internal fun withScaleOnAxis(axis: Int, value: Float, start: FloatArray = scale): Layer {
+        val original = start[axis]
+        val multiplier = if (original != 0f) value / original else null
+        val allZero = start.all { it == 0f }
+        val scaled = FloatArray(start.size) { index ->
+            when {
+                index == axis -> value
+                !scaleLinked -> start[index]
+                multiplier != null -> start[index] * multiplier
+                allZero -> value
+                else -> start[index]
+            }
+        }
+        return withTransform("scale", *scaled)
+    }
+
     private fun XmlNode.hasDepthScale(): Boolean = this["value"]?.count { it == ',' } == 2 ||
         keyframes.any { it.v.count { c -> c == ',' } == 2 } ||
         children.any { it.name == "axis" && it["index"] == "2" }

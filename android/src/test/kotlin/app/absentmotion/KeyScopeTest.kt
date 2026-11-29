@@ -218,6 +218,22 @@ class KeyScopeTest {
         assertEquals(listOf(10, 20, 45), changed.keys(PropRef.Location.copy(component = 1)))
     }
 
+    @Test fun sharedScaleKeepsAxisProportionsAndSeparatedScaleEditsOnlyTheActiveAxis() {
+        val start = layer().withThreeD(true).withTransform("scale", 2f, 3f, 4f)
+        assertEquals(listOf(1f, 1.5f, 2f), start.withScaleOnAxis(2, 2f).scale.toList())
+
+        val shared = start.withScaleLinked(false).at(scene.frameTime(20), scene.fps)
+            .withKeyframeToggled(PropRef.Scale, "2,3,4").withScaleOnAxis(2, 1f)
+        assertEquals(listOf(2f, 3f, 1f), shared.scale.toList())
+        assertEquals(listOf(20), shared.keys(PropRef.Scale))
+
+        val z = PropRef.Scale.copy(component = 2)
+        val split = shared.withScaleDimensionsSeparated(true)!!.at(scene.frameTime(25), scene.fps)
+            .withScaleOnAxis(2, 3f)
+        assertEquals(listOf(20, 25), split.keys(z))
+        for (axis in 0..1) assertEquals(listOf(20), split.keys(PropRef.Scale.copy(component = axis)))
+    }
+
     @Test fun separateDepthScaleKeepsItsOwnKeysAndSurvivesXYEdits() {
         val original = layer().withThreeD(true).withScaleDimensionsSeparated(true)!!.at(scene.frameTime(20), scene.fps)
         val ref = PropRef.Scale.copy(component = 2)

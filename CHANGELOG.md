@@ -10,7 +10,7 @@ Versions before 2.0.0 were never published or numbered. The entry for 1.0.0 stan
 
 ### Added
 
-- **3D Size**. Use the X, Y, and Z rulers or the canvas handles to adjust scale. Separate Dimensions gives Z its own keyframes and curves.
+- **3D Size**. Use the X, Y, and Z rulers or the canvas handles to adjust scale. Shared scale uses one set of XYZ keys. The chain preserves proportions. Separate Dimensions opens independent axis controls and curves. Corner handles and pinch scale depth proportionally.
 - **Scrub frame cache**. The editor prepares lossless frames around the playhead while idle, prioritizes the playhead when it moves, and keeps unaffected frames after edits. The cache uses disk when memory fills.
 
 - **Timeline work area**. Drag the solid, themed handles on the shaded ruler band to set the playback range. Hold Skip Back or Skip Forward to set the start or end at the playhead. Use **Pre-render** to render the range. The work area is ready when every frame is cached. Resizing the work area keeps valid cached frames, so expanding it only renders missing frames. Green marks show frames in memory and blue marks show frames on disk.
