@@ -114,6 +114,15 @@ class GroupAndSnapTest {
         assertEquals(45, edited.withMotionBlurAngle(45).focused(path)!!.motionBlurAngle)
     }
 
+    @Test fun aChildCannotAttachToALayerOutsideItsGroup() {
+        val parent = project.grouped(setOf(2, 3), null, 77, "G")
+        val inner = parent.focused(listOf(77L))!!
+        val child = inner.layer(2)!!
+        assertNull(inner.rebased(child, 77L))
+        assertEquals(inner to 1, inner.parented(listOf(2L), 77L))
+        assertEquals("3", inner.rebased(child, 3L)!!.node["parent"])
+    }
+
     @Test fun aGroupCanCollapseTransformsIndependentlyOfTheCube() {
         val group = scene(layer(1, 0, 999)).grouped(setOf(1), null, 2, "G").group()
         assertTrue(group.canChooseRenderSpace)

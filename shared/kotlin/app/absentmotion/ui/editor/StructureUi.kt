@@ -524,7 +524,7 @@ internal fun ChoiceList(items: List<String>, onDismiss: () -> Unit, below: Boole
 @Composable
 internal fun ParentMenu(state: EditorState, below: Boolean = false, onDismiss: () -> Unit) {
     val layer = state.selected ?: return
-    val others = state.scene.layers.filter { it.id != layer.id }.reversed()
+    val others = state.selectedScene.layers.filter { it.id != layer.id }.reversed()
     val current = layer.node["parent"]?.toLongOrNull()
     ChoiceList(
         listOf(stringResource(R.string.none)) + others.map { (if (it.id == current) "> " else "") + it.shownName() }, onDismiss, below,

@@ -265,7 +265,7 @@ private fun ownPlace(layer: Layer, timeMs: Int, fps: Int): Place {
     val piv = at.pivot
     val scale = at.scale
     return Place(loc[0], loc[1], piv[0], piv[1], scale[0], scale[1], at.transform("rotation", 0f)[0], loc[2],
-        layer.nullDepthScale(scale[0].toDouble(), scale[1].toDouble()).toFloat())
+        scale.getOrElse(2) { layer.nullDepthScale(scale[0].toDouble(), scale[1].toDouble()).toFloat() })
 }
 
 private val SAME = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
@@ -445,6 +445,7 @@ internal fun Layer.rebaked(changing: Boolean, outerTimes: List<Int>, fps: Int, c
 internal fun Scene.rebased(layer: Layer, parentId: Long?, atMs: Int = layer.startTime): Layer? {
     val base = Layer(layer.node)
     val ms = atMs.coerceIn(base.startTime, base.endTime)
+    if (parentId != null && (parentId == base.id || layer(parentId) == null)) return null
     val from = parentOf(base)?.let { pose(it, ms, flat = !base.rendersIn3D) }
     val to = parentId?.let { id -> layers.firstOrNull { it.id == id } }?.let { pose(it, ms, flat = !base.rendersIn3D) }
     val own = ownPlace(base, ms, fps)
@@ -481,20 +482,22 @@ internal fun Scene.unparentChildrenOf(ids: Set<Long>, atMs: Int? = null): Scene 
 
 fun EditorState.setParent(parentId: Long?) {
     val layer = selected ?: return
-    if (parentId == layer.id) return
+    val owner = selectedScene
+    if (parentId != null && (parentId == layer.id || owner.layer(parentId) == null)) return
     val old = layer.node["parent"]?.toLongOrNull()
     if (old == parentId) return
     var walk = parentId
     var guard = 0
     while (walk != null && guard++ < 32) {
         if (walk == layer.id) return
-        walk = scene.layer(walk)?.node?.get("parent")?.toLongOrNull()
+        walk = owner.layer(walk)?.node?.get("parent")?.toLongOrNull()
     }
-    val next = scene.rebased(layer, parentId, sampleMs) ?: return
+    val next = owner.rebased(layer, parentId, selectedSampleMs) ?: return
     editSelected { next }
 }
 
 internal fun Scene.parented(ids: Collection<Long>, parentId: Long?, atMs: Int? = null): Pair<Scene, Int> {
+    if (parentId != null && layer(parentId) == null) return this to ids.size
     var skipped = 0
     val chosen = ids.filter { it != parentId }.mapNotNull { layer(it) }.sortedBy { chain(it).size }
     val next = chosen.fold(this) { acc, picked ->
