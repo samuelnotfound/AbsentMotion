@@ -163,7 +163,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val viewZoom = if (fixedView) 1f else state.canvasZoom
     val viewPan = if (fixedView) Offset.Zero else state.canvasPan
     val (scale, dx, dy) = previewFrame(size.width.toFloat(), size.height.toFloat(), with(LocalDensity.current) { reserveEnd.toPx() }, scene.width.toFloat(), scene.height.toFloat(), viewZoom, viewPan)
-    val divisor = if (state.pixelMode) state.settings.previewQuality.divisor else 1
+    val divisor = state.settings.previewQuality.divisor
     val quality = 1f / divisor
     val selection = if (MultiSelect.active) MultiSelect.rootIds.toList() else listOfNotNull(state.selectedId)
     val refPx = if (LocalWide.current) LocalDensity.current.density * PhoneWidth.value / 1080f else 0f
@@ -187,22 +187,26 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
         0, scale * quality, dx * quality, dy * quality, shownId, handles,
         pixels = state.pixelMode, divisor = divisor, gridSpacing = if (state.gridMode) state.gridSpacing.toFloat() else 0f,
         solo = state.soloMode, soloIds = selection, camera = state.cameraMode, guides = state.snapGuides, refPx = refPx * quality,
-        accurateBlur = true, editorCamera = editorCamera,
+        accurateBlur = state.settings.fullMotionBlur, editorCamera = editorCamera, scrubbing = state.timelineScrubbing,
     ) else null
     val cacheMatch by remember(state, mediaRevision) { derivedStateOf { cacheMatches(state, mediaRevision) } }
-    val cacheUsable = cacheMatch && scene.width == PreviewCache.player?.width && scene.height == PreviewCache.player?.height
+    val cacheUsable = cacheMatch && PreviewCache.player != null
     val usable = rememberUpdatedState(cacheUsable)
-    val cachedPlaying = remember(state) { derivedStateOf { usable.value && state.playing && PreviewCache.covers(state.frame) } }
+    val cachedPlaying = remember(state) {
+        derivedStateOf {
+            usable.value && state.playing && PreviewCache.player?.shown?.frame == state.frame && PreviewCache.covers(state.frame)
+        }
+    }
     val live = remember { LiveHandoff() }
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     SideEffect {
-        PreviewCache.checkerCell = 25f * (if (refPx > 0f) refPx else size.width / 1080f) / (scale / viewZoom).coerceAtLeast(0.001f)
+        PreviewCache.checkerCell = 25f * (if (refPx > 0f) refPx else size.width / 1080f) / (scale / viewZoom).coerceAtLeast(0.001f) / divisor
     }
     LaunchedEffect(state, context, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
-                if (state.settings.backgroundPreview && !state.playing && !state.exportOpen &&
+                if (state.settings.backgroundPreview && !state.playing && !state.timelineScrubbing && !state.exportOpen &&
                     PreviewCache.phase != PreviewCache.Phase.Rendering && !PreviewCache.paused && size.width > 0 &&
                     state.previewChange == null && state.editorCamera == null && state.drawing == null &&
                     state.soloMode == 0 && !state.pixelMode && state.scene.layers.isNotEmpty())

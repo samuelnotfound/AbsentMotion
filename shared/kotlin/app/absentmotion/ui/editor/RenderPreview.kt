@@ -89,13 +89,6 @@ internal class LiveHandoff {
         }
     }
 
-    fun noteCached(frame: Int) {
-        if (cached) {
-            cachedFrom = minOf(cachedFrom, frame)
-            cachedTo = maxOf(cachedTo, frame)
-        }
-    }
-
     fun onLive(serial: Long) {
         requested = serial
         if (cached) {
@@ -104,25 +97,21 @@ internal class LiveHandoff {
         }
     }
 
-    fun active(playing: Boolean, timeMs: Int, covered: Boolean, rendered: RenderedView): Boolean =
-        (covered && playing) || handing(playing, covered, rendered.serial) ||
-            (covered && !playing && rendered.serial < requested && rendered.timeMs != timeMs)
-
-    fun draws(playing: Boolean, frame: Int, timeMs: Int, covered: Boolean, rendered: RenderedView, shownFrame: Int?): Boolean {
-        if (shownFrame == null || !active(playing, timeMs, covered, rendered)) return false
-        return shownFrame == frame || (handing(playing, covered, rendered.serial) && shownFrame in cachedFrom..cachedTo)
+    fun draws(playing: Boolean, frame: Int, timeMs: Int, ready: Boolean, rendered: RenderedView, shownFrame: Int): Boolean {
+        if (ready && shownFrame == frame &&
+            (playing || !rendered.exact || rendered.timeMs != timeMs || rendered.serial < requested)) return true
+        return (cached || rendered.serial < handoff) && shownFrame in cachedFrom..cachedTo
     }
-
-    private fun handing(playing: Boolean, covered: Boolean, renderedSerial: Long): Boolean =
-        !(covered && playing) && (cached || renderedSerial < handoff)
 }
 
 internal fun cacheMatches(state: EditorState, resources: Long): Boolean {
     val hasSelection = state.selectedId != null || MultiSelect.ids.isNotEmpty()
-    val selectionCanUseCache = !hasSelection || state.playing && state.selected?.kind != "camera" && state.panel != EditorPanel.Crop
+    val selectionCanUseCache = !hasSelection ||
+        (state.playing || state.timelineScrubbing && !state.editingGroupMember) &&
+        state.selected?.kind != "camera" && state.panel != EditorPanel.Crop
     return PreviewCache.phase == PreviewCache.Phase.Ready && !PreviewCache.paused &&
         PreviewCache.key?.matchesFrames(PreviewCache.keyOf(state, resources)) == true && state.soloMode == 0 && !state.pixelMode &&
-        state.editorCamera == null && (state.cameraMode || state.scene.layers.none { it.kind == "camera" }) && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero && selectionCanUseCache && state.drawing == null && state.panel != EditorPanel.EditText
+        state.editorCamera == null && (state.cameraMode || state.scene.layers.none { it.kind == "camera" }) && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero && selectionCanUseCache && state.previewChange == null && state.drawing == null && state.panel != EditorPanel.EditText
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -176,30 +165,37 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
     val player = PreviewCache.player
     if (!usable || player == null) return
     LaunchedEffect(player) {
-        snapshotFlow { Triple(state.frame, state.playing, PreviewCache.revision) }.collect { (frame, playing) ->
-            if (PreviewCache.covers(frame)) {
-                if (playing) live.noteCached(frame)
-                player.want(frame, playing)
-            }
+        var previous = state.frame
+        snapshotFlow {
+            val frame = state.frame
+            Triple(frame, if (state.playing) 1 else if (state.timelineScrubbing) frame.compareTo(previous) else 0, PreviewCache.revision)
+        }.collect { (frame, direction) ->
+            previous = frame
+            player.want(frame, direction)
         }
     }
     val rendered by state.engine.rendered.collectAsState()
     val frame = state.frame
     val timeMs = state.timeMs
     val playing = state.playing
+    val shownFrame = player.shown?.frame ?: return
     val covered = PreviewCache.covers(frame)
-    if (!live.active(playing, timeMs, covered, rendered)) return
+    if (!live.draws(playing, frame, timeMs, covered && shownFrame == frame, rendered, shownFrame)) return
     val background = Am.PreviewBg
     Canvas(Modifier.fillMaxSize()) {
         val shown = player.shown ?: return@Canvas
-        if (!live.draws(playing, frame, timeMs, covered, rendered, shown.frame)) return@Canvas
+        if (!live.draws(playing, frame, timeMs, covered && shown.frame == frame, rendered, shown.frame)) return@Canvas
         drawRect(background)
         drawImage(
             shown.image, dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
             dstSize = IntSize(width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1)), filterQuality = FilterQuality.Low,
         )
     }
-    if (state.playing && covered) CachedSelection(state, frame, left, top, width, height) { player.shown?.frame == frame }
+    if (playing || state.timelineScrubbing) {
+        CachedSelection(state, shownFrame, left, top, width, height) {
+            player.shown?.frame == shownFrame && live.draws(playing, frame, timeMs, covered && shownFrame == frame, rendered, shownFrame)
+        }
+    }
 }
 
 private data class CachedLayerControls(val contour: Path, val corners: List<Offset>, val pivot: Pair<PivotProjection, FloatArray>?)

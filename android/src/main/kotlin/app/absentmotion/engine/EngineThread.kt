@@ -397,7 +397,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             }
             target = engine().attach(surface, forEncoder = false)
             this.surface = surface
-            mediaScene?.let { videos?.update(it, requestedView?.timeMs ?: 0, playing) }
+            mediaScene?.let { videos?.update(it, requestedView?.timeMs ?: 0, playing, requestedView?.scrubbing == true) }
             val own = synchronized(shown) { shown.lastOrNull { it.surface === surface }?.view } ?: return
             if (own !== view) pendingView.set(own to viewSerial.incrementAndGet())
             renderNow()
@@ -445,7 +445,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             val previous = mediaScene
             mediaScene = next
             audio?.setScene(next)
-            videos?.update(next, requestedView?.timeMs ?: 0, playing)
+            videos?.update(next, requestedView?.timeMs ?: 0, playing, requestedView?.scrubbing == true)
             val key = listOf(next.node.imageUris(), next.node.modelUris(), next.media, app.absentmotion.media.ModelDetail.budget.value)
             if (previous == null || key != mediaKey) {
                 mediaKey = key
@@ -494,7 +494,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 
     fun setPlaying(value: Boolean) {
         playing = value
-        mediaScene?.let { videos?.update(it, requestedView?.timeMs ?: 0, value) }
+        mediaScene?.let { videos?.update(it, requestedView?.timeMs ?: 0, value, requestedView?.scrubbing == true) }
     }
 
     internal suspend fun setVideoPicture(uri: String, buffer: HardwareBuffer, layerId: Long,
@@ -555,7 +555,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     fun setView(view: PreviewView): Long {
         requestedView = view
         synchronized(shown) { shown.lastOrNull()?.view = view }
-        mediaScene?.let { videos?.update(it, view.timeMs, playing) }
+        mediaScene?.let { videos?.update(it, view.timeMs, playing, view.scrubbing) }
         val serial = viewSerial.incrementAndGet()
         pendingView.set(view to serial)
         requestedFlow.value = serial to view
@@ -668,7 +668,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     if (RenderStats.recording) RenderStats.add((System.nanoTime() - started) / 1e6, v.timeMs)
                     renders++
                     if (presentedTo.value !== surface) presentedTo.value = surface
-                    if (exact) renderedView.value = RenderedView(shownSerial, v.timeMs)
+                    renderedView.value = RenderedView(shownSerial, v.timeMs, exact)
                 }
             }
         } catch (e: Exception) {

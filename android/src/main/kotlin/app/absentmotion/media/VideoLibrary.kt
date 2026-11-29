@@ -71,7 +71,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
     private val holds = java.util.concurrent.atomic.AtomicInteger()
     private data class Request(
         val scene: Scene, val timeMs: Int, val playing: Boolean,
-        val smoothing: Smoothing = Smoothing(), val fps: Int = 0, val warm: Boolean = false,
+        val smoothing: Smoothing = Smoothing(), val fps: Int = 0, val warm: Boolean = false, val scrubbing: Boolean = false,
     ) { val born = System.nanoTime() }
 
     init {
@@ -90,9 +90,9 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
 
     private var proxiesFor: Any? = null
 
-    fun update(scene: Scene, timeMs: Int, playing: Boolean = false) {
+    fun update(scene: Scene, timeMs: Int, playing: Boolean = false, scrubbing: Boolean = false) {
         if (closed) return
-        val next = Request(scene, timeMs, playing, warm = true)
+        val next = Request(scene, timeMs, playing, warm = true, scrubbing = scrubbing)
         if (latest == next) return
         latest = next
         if (!paused) requests.trySend(next)
@@ -291,8 +291,9 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         }
 
         private fun obsolete(request: Request, exact: Boolean): Boolean = !exact && latest.let { now ->
-            paused || stopped || ((!request.playing || now?.playing != true) && now !== request) ||
-                now.scene != request.scene || visible(now).none { it.layer.id == id }
+            val moving = now != null && (request.playing && now.playing || request.scrubbing && now.scrubbing)
+            paused || stopped || now == null || (!moving && now !== request) ||
+                now.scene != request.scene || visible(now).none { it.layer.id == id && it.layer.mediaFill?.uri == uri }
         }
 
         private suspend fun trail(source: VideoDecoder, request: Request, sample: VideoSample, exact: Boolean) {

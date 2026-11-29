@@ -441,6 +441,7 @@ class EditorState(
 
     var inlinePanelHidden by mutableStateOf(false)
     var timelineDetailsOpen by mutableStateOf(false)
+    internal var timelineScrubbing by mutableStateOf(false)
     var inlineProperty by mutableStateOf<PropRef?>(null)
         internal set
     var inlineTransformAxis by mutableIntStateOf(0)

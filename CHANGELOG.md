@@ -41,7 +41,7 @@ Versions before 2.0.0 were never published or numbered. The entry for 1.0.0 stan
 
 ### Fixed
 
-- **Preview rendering**. The project view uses the output renderer and full shutter sampling. The live preview stays visible while a completed frame is prepared.
+- **Preview rendering**. The project view uses the output renderer. The live preview keeps updating while cached frames decode. Scrubbing prioritizes the latest frame and can use cached images with a layer selected. The preview and its cache use the selected resolution and blur quality.
 - **Spatial layers**. Depth scale participates in pivot projection and motion. Scatter and other spatial geometry can participate in piece depth ordering without a separate project setting.
 - **Group attachments**. Child layers can attach to siblings in the same group.
 

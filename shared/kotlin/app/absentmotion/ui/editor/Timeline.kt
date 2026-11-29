@@ -1940,7 +1940,10 @@ private class TimelineView(val state: EditorState, private val density: Density,
         resetScrub()
     }
 
-    fun resetScrub() { scrubPosition = null }
+    fun resetScrub() {
+        scrubPosition = null
+        state.timelineScrubbing = false
+    }
 
     fun zoomBy(factor: Float) {
         resetScrub()
@@ -1962,6 +1965,7 @@ private class TimelineView(val state: EditorState, private val density: Density,
                 .minByOrNull { abs(it - time.nowFrame) } else null
         scrubFrame = bookmark ?: next
         scrubPosition = if (bookmark == null) raw else bookmark.toDouble()
+        state.timelineScrubbing = true
         showSnap(bookmark, scrubFrame)
         if (state.playheadFrame != scrubFrame) state.stepTo(scrubFrame)
     }

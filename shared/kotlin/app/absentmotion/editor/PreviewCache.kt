@@ -256,19 +256,19 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     private val decoded = HashMap<Int, Decoded>()
     private val recent = ArrayDeque<Int>()
     @Volatile private var wanted = -1
-    @Volatile private var ahead = false
+    @Volatile private var ahead = 0
     @Volatile private var closed = false
     private val epoch = java.util.concurrent.atomic.AtomicLong()
     private val work = Runnable { decodeWanted() }
 
-    fun want(frame: Int, playing: Boolean) {
+    fun want(frame: Int, direction: Int) {
         if (closed) return
         val version = epoch.get()
         wanted = frame
-        ahead = playing
+        ahead = direction
         val ready = synchronized(this) { decoded[frame] }
         if (ready != null) show(frame, ready.image, version)
-        if (ready == null || playing) {
+        if (ready == null || direction != 0) {
             handler.removeCallbacks(work)
             handler.post(work)
         }
@@ -288,10 +288,11 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
         val target = wanted
         if (target < 0 || closed) return
         decode(target, version)?.let { if (wanted == target) show(target, it.image, version) }
-        if (!ahead) return
+        val direction = ahead
+        if (direction == 0) return
         for (k in 1..AHEAD) {
             if (wanted != target || closed || epoch.get() != version) return
-            decode(target + k, version)
+            decode(target + direction * k, version)
         }
     }
 
@@ -332,7 +333,8 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     private fun victim(): Bitmap? {
         if (decoded.size < POOL) return null
         val target = wanted
-        val frame = decoded.keys.filter { it !in recent && it !in target..target + AHEAD }.maxByOrNull { abs(it - target) } ?: return null
+        val end = target + ahead * AHEAD
+        val frame = decoded.keys.filter { it !in recent && it !in minOf(target, end)..maxOf(target, end) }.maxByOrNull { abs(it - target) } ?: return null
         val removed = decoded.remove(frame) ?: return null
         if (store.raw) releaseFrameImage(removed.image)
         return removed.bitmap
@@ -422,7 +424,8 @@ object PreviewCache {
     }
 
     fun keyOf(state: EditorState, resources: Long = state.engine.mediaRevision.value) =
-        CacheKey(state.projectId, state.scene, 1, state.settings.androidEmoji, resources, true, state.groupPath, state.cameraMode)
+        CacheKey(state.projectId, state.scene, state.settings.previewQuality.divisor, state.settings.androidEmoji,
+            resources, state.settings.fullMotionBlur, state.groupPath, state.cameraMode)
 
     private fun openStore(context: Context, first: Int, width: Int, height: Int): FrameStore {
         val app = context.applicationContext
@@ -440,13 +443,13 @@ object PreviewCache {
     }
 
     suspend fun prepareAround(state: EditorState, context: Context, next: CacheKey, at: Int, cell: Float) {
-        fun wanted() = state.settings.backgroundPreview && !state.playing && !state.exportOpen &&
+        fun wanted() = state.settings.backgroundPreview && !state.playing && !state.timelineScrubbing && !state.exportOpen &&
             !paused && phase != Phase.Rendering && state.previewChange == null && state.editorCamera == null &&
             state.frame == at && next.matchesFrames(keyOf(state)) && next.scene.workArea == state.scene.workArea &&
             checkerCell == cell
         if (!wanted() || !next.camera && next.scene.layers.any { it.kind == "camera" } || at !in 0..next.scene.lastFrame) return
-        val width = next.scene.width
-        val height = next.scene.height
+        val width = (next.scene.width / next.divisor).coerceAtLeast(1)
+        val height = (next.scene.height / next.divisor).coerceAtLeast(1)
         val needed = width.toLong() * height * 12
         if (width <= 0 || height <= 0 || !heapRoom(needed)) return
         val size = width to height
@@ -516,11 +519,11 @@ object PreviewCache {
     fun render(state: EditorState, context: Context, scope: CoroutineScope) {
         if (phase == Phase.Rendering || state.editorCamera != null) return
         val app = context.applicationContext
-        val scene = state.scene
-        val width = scene.width.coerceAtLeast(1)
-        val height = scene.height.coerceAtLeast(1)
-        val range = scene.workArea
         val next = keyOf(state)
+        val scene = next.scene
+        val width = (scene.width / next.divisor).coerceAtLeast(1)
+        val height = (scene.height / next.divisor).coerceAtLeast(1)
+        val range = scene.workArea
         val cell = checkerCell
         val kept = store?.takeIf {
             phase == Phase.Ready && key?.matchesFrames(next) == true &&
