@@ -197,7 +197,7 @@ class UiContracts(unittest.TestCase):
     def test_transform_tabs_put_rotate_above_size_and_end_with_pivot(self):
         text = source('ui/editor/LayerTools.kt')
         self.assertIn('listOf(PanelIcons.TabMove, PanelIcons.TabRotate, PanelIcons.TabSize, PanelIcons.TabTilt, PanelIcons.TabSkew, PanelIcons.TabPivot)', text)
-        self.assertIn('KeyTarget(PropRef.Location, "0.000000,0.000000,0.000000"),\n    KeyTarget(PropRef.Rotation, "0.000000"),\n    KeyTarget(PropRef.Scale, "1.000000,1.000000"),\n    KeyTarget(PropRef.Tilt, "0.000000,0.000000"),', text)
+        self.assertIn('KeyTarget(PropRef.Location, "0.000000,0.000000,0.000000"),\n    KeyTarget(PropRef.Rotation, "0.000000"),\n    KeyTarget(PropRef.Scale, "1.000000,1.000000,1.000000"),\n    KeyTarget(PropRef.Tilt, "0.000000,0.000000"),', text)
         self.assertIn('KeyTarget(PropRef.Pivot, "0.000000,0.000000,0.000000"),', text)
         reset = source('editor/EditorActions.kt').split('internal fun Scene.resetTransform', 1)[1].split('\nfun EditorState.toggleKeyframe', 1)[0]
         for tab, ref in [(1, 'PropRef.Rotation'), (2, 'PropRef.Scale'), (3, 'PropRef.Tilt')]:
@@ -243,7 +243,7 @@ class UiContracts(unittest.TestCase):
         self.assertIn('TransformRulers(state, ::colour', axes)
         self.assertNotIn('LayerDimensionButton', panel)
         timeline = source('ui/editor/Timeline.kt')
-        self.assertIn('ChromeIcons.ObjectTab, if (layer.uses3D) Layer3DColor', timeline)
+        self.assertIn('ChromeIcons.ObjectTab, if (onTape) tapeInk(layer.uses3D)', timeline)
         self.assertIn('state.toggleLayer3D(hit.id)', timeline)
 
     def test_media_search_opens_from_a_square_over_the_grid(self):
@@ -309,7 +309,7 @@ class UiContracts(unittest.TestCase):
         self.assertIn('return EdgeTrim(trimmed, edge, time, if (start) trimmed.startTime > time else trimmed.endTime < time)', text)
         self.assertIn('if (hits.isNotEmpty() && limits.isEmpty()) onTick()', text)
         self.assertIn('v.onTick = { if (state.settings.vibration) haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }', text)
-        self.assertIn('drawPath(outline, if (limit) LimitColor else GripColor, alpha = appear)', text)
+        self.assertIn('drawPath(outline, if (limit) LimitColor else if (chosen) SelectedTape else GripColor, alpha = appear)', text)
         self.assertIn('limits = emptyMap()', text.split('fun endDrag(', 1)[1].split('\n    }\n', 1)[0])
         self.assertIn('if (shown != null && shown != snapAt) onTick()', text)
         self.assertIn('if (rows > selectRows) onTick()', text)

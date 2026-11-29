@@ -10,6 +10,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.splineBasedDecay
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -66,6 +67,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Path
@@ -261,7 +263,6 @@ private val MultiBarHeight = 48.dp
 
 private val SnapZone = 8.dp
 private val SnapLine = 1.dp
-private val ScrubSnapEscape = 500.dp
 
 private const val LIFT_SCALE = 1.02f
 private const val LIFT_DIM = 0.3f
@@ -282,12 +283,11 @@ private const val MAX_ZOOM = 1000f
 private val CacheBarColor = Color(0xFF45C46A)
 private val CacheBarHeight = 3.dp
 private val WorkAreaHitZone = 14.dp
-internal val TimelinePanelColor = Color(0xFF171A24)
-private val RulerMajor = Color(0xFF8A92AA)
-private val RulerMinor = Color(0xFF4B5266)
-private val CellEven = Color(0xFF305FC9)
-private val CellOdd = Color(0xFF3A6BD8)
-private val CellCurrent = Color(0xFFA3B7F0)
+internal val TimelinePanelColor get() = Am.TimelineBg
+private val RulerMajor get() = Am.Inactive
+private val RulerMinor get() = Am.Inactive.copy(alpha = 0.7f)
+internal val SelectedTape = Color(0xFFF0F1F4)
+internal fun tapeInk(active: Boolean) = if (active) Color(0xFF191D28) else Color(0xFF555D6D)
 private val RetimeMarkColor get() = Am.Gold.copy(alpha = 0.67f)
 private val PillColor = Color(0xFF2A2F40)
 private val HeaderFill get() = Am.Button
@@ -603,7 +603,7 @@ private fun InlineRows(view: TimelineView, measurer: TextMeasurer, styles: Timel
                     TimelineGroupContents(view.state, view.groupRows(layer), view.inlineKeySelection,
                         view::projectTimeX, view::projectKeyX, view::expandedPath, view::toggleGroupRow, view::openGroupRow, view::toggleInlineSection,
                         drawClip = { child, outline, left, right ->
-                            drawGroupClip(child, outline, left, right, view.timeScale(), measurer, styles)
+                            drawGroupClip(child, outline, left, right, view.contentTimeScale(), measurer, styles)
                         })
                 }
             }
@@ -633,6 +633,8 @@ private fun HeaderPictures(view: TimelineView, drawLift: DrawScope.() -> Unit) {
                     val lifted = layer.id == view.liftId
                     val open = view.inlinePosition(layer)
                     val controls = view.showsLayerControls(layer)
+                    val onTape = layer.id in MultiSelect.rootIds ||
+                        !view.state.editingGroupMember && layer.id == view.state.selectedId
                     val thumbStart = thumbLeft(layer, controls)
                     if (deskLayout) {
                         val eyeLabel = stringResource(if (layer.hidden) R.string.a11y_show_layer else R.string.a11y_hide_layer)
@@ -667,18 +669,18 @@ private fun HeaderPictures(view: TimelineView, drawLift: DrawScope.() -> Unit) {
                     if (controls) Box(Modifier.offset { IntOffset(CubeLeft.roundToPx(), (view.shownTop(row, layer.id) - view.rulerH).roundToInt()) }
                         .size(ThreeDZone, RowHeight), contentAlignment = Alignment.Center) {
                         app.absentmotion.ui.editor.panels.PanelIcon(
-                            ChromeIcons.ObjectTab, if (layer.uses3D) Layer3DColor else Am.OnDarkDim, size = 16.dp)
+                            ChromeIcons.ObjectTab, if (onTape) tapeInk(layer.uses3D) else if (layer.uses3D) Layer3DColor else Am.OnDarkDim, size = 16.dp)
                     }
                     if (controls && layer.isPlainGroup) Box(Modifier.offset { IntOffset(CollapseLeft.roundToPx(), (view.shownTop(row, layer.id) - view.rulerH).roundToInt()) }
                         .size(ThreeDZone, RowHeight), contentAlignment = Alignment.Center) {
                         val label = stringResource(if (layer.collapsesTransforms) R.string.layer_expand_transforms else R.string.layer_collapse_transforms)
-                        val tint = if (layer.collapsesTransforms) Layer3DColor else Am.OnDarkDim
+                        val tint = if (onTape) tapeInk(layer.collapsesTransforms) else if (layer.collapsesTransforms) Layer3DColor else Am.OnDarkDim
                         app.absentmotion.ui.editor.panels.PanelIcon(PanelIcons.Brightness, tint, size = 15.dp, description = label)
                     }
                     if (controls && layer.canToggleMotionBlur) Box(Modifier.offset { IntOffset(blurLeft(layer).roundToPx(), (view.shownTop(row, layer.id) - view.rulerH).roundToInt()) }
                         .size(ThreeDZone, RowHeight), contentAlignment = Alignment.Center) {
                         val label = stringResource(if (layer.motionBlurEnabled) R.string.layer_disable_motion_blur else R.string.layer_enable_motion_blur)
-                        val tint = if (layer.motionBlurEnabled) Layer3DColor else Am.OnDarkDim
+                        val tint = if (onTape) tapeInk(layer.motionBlurEnabled) else if (layer.motionBlurEnabled) Layer3DColor else Am.OnDarkDim
                         app.absentmotion.ui.editor.panels.PanelIcon(PanelIcons.MotionBlur, tint, size = 15.dp, description = label)
                     }
                     run {
@@ -688,7 +690,7 @@ private fun HeaderPictures(view: TimelineView, drawLift: DrawScope.() -> Unit) {
                             .size(with(LocalDensity.current) { width.toDp() }, RowHeight), contentAlignment = Alignment.Center) {
                             app.absentmotion.ui.editor.panels.PanelIcon(
                                 if (open) ChromeIcons.ChevronDown else ChromeIcons.ChevronRight,
-                                if (open) Am.Accent else Am.OnDarkDim, size = 16.dp)
+                                if (onTape) tapeInk(open) else if (open) Am.Accent else Am.OnDarkDim, size = 16.dp)
                         }
                     }
                 }
@@ -705,7 +707,8 @@ internal object TimelineMath {
 
     fun scrubPosition(start: Double, dx: Float, frameWidth: Float): Double = start - dx.toDouble() / frameWidth
 
-    fun scrubFrame(position: Double, lastFrame: Int): Int = position.roundToInt().coerceIn(0, lastFrame.coerceAtLeast(0))
+    fun scrubFrame(position: Double, current: Int, lastFrame: Int): Int =
+        (current + (position - current).toInt()).coerceIn(0, lastFrame.coerceAtLeast(0))
 
     fun timecode(frame: Int, fps: Int): String {
         fun two(n: Int) = n.toString().padStart(2, '0')
@@ -811,7 +814,7 @@ internal class TimeScale(val nowFrame: Int, val originX: Float, val frameWidth: 
     val pxPerMs = frameWidth * fps / 1000f
     val nowMs get() = TimelineMath.frameTimeMs(nowFrame, fps)
     fun frameX(frame: Int) = originX + (frame - nowFrame) * frameWidth
-    fun keyX(frame: Int) = frameX(frame) + frameWidth / 2f
+    fun keyX(frame: Int) = frameX(frame + 1)
     private fun framePosition(x: Float) = nowFrame + (x - originX).toDouble() / frameWidth
     fun frameAt(x: Float) = framePosition(x).roundToInt()
     fun patternStart(x: Float, period: Int) = frameX(floor(framePosition(x) / period).toInt() * period)
@@ -941,9 +944,9 @@ private class TimelineView(val state: EditorState, private val density: Density,
         if (ref != null) state.selected?.let { state.openInlineEditor(it, ref) }
     }
 
-    fun projectTimeX(time: Double): Float = timeScale().x(time)
+    fun projectTimeX(time: Double): Float = contentTimeScale().x(time)
 
-    fun projectKeyX(time: Double): Float = timeScale().keyX(state.scene.frameAt(time.roundToInt()))
+    fun projectKeyX(time: Double): Float = contentTimeScale().keyX(state.scene.frameAt(time.roundToInt()))
 
     fun inlineSections(layer: Layer): List<InlineSection> = sections[layer.id].orEmpty()
 
@@ -994,7 +997,7 @@ private class TimelineView(val state: EditorState, private val density: Density,
     fun inlineKeyframes(): List<Int> = layers.filter(::inlinePosition).flatMap { inlineFrames(it) + groupFrames(it) }
         .filter { it in 0..state.scene.lastFrame }.distinct().sorted()
 
-    fun inlineKeyX(frame: Int): Float = timeScale().keyX(frame)
+    fun inlineKeyX(frame: Int): Float = contentTimeScale().keyX(frame)
 
     var desktopCancel by mutableStateOf(false)
     var rubber by mutableStateOf<Rect?>(null)
@@ -1156,7 +1159,7 @@ private class TimelineView(val state: EditorState, private val density: Density,
         keyMoveRow = row
         keyMoveFrame = key.frame
         val time = timeScale()
-        keyMoveHostFrame = time.frameAt(at - time.frameWidth / 2f)
+        keyMoveHostFrame = time.frameAt(at - time.frameWidth)
         keyMoveOffset = from.x - at
         keyMoveDelta = null
     }
@@ -1166,7 +1169,7 @@ private class TimelineView(val state: EditorState, private val density: Density,
         val row = keyMoveRow
         val x = at.x - keyMoveOffset
         val time = timeScale()
-        val hostFrame = time.frameAt(x - time.frameWidth / 2f)
+        val hostFrame = time.frameAt(x - time.frameWidth)
         val frame = if (row == null) hostFrame else {
             val from = row.localTime(state.scene.frameStart(keyMoveHostFrame))
             val to = row.localTime(state.scene.frameStart(hostFrame))
@@ -1217,7 +1220,7 @@ private class TimelineView(val state: EditorState, private val density: Density,
     val dpPerSecond: Float get() = state.timelineZoom
     private var scrollPx by mutableFloatStateOf(0f)
 
-    private var scrubPosition: Double? = null
+    private var scrubPosition by mutableStateOf<Double?>(null)
     private var scrubFrame = 0
     private var motion: Job? = null
 
@@ -1288,6 +1291,12 @@ private class TimelineView(val state: EditorState, private val density: Density,
         val origin = (left + size.width) / 2f
         val frame = state.playheadFrame.coerceIn(0, state.scene.lastFrame.coerceAtLeast(0))
         return TimeScale(frame, origin, frameWidth, fps)
+    }
+
+    fun contentTimeScale(): TimeScale {
+        val time = timeScale()
+        val raw = scrubPosition?.takeIf { state.playheadFrame == scrubFrame } ?: return time
+        return time.slid(((time.nowFrame - raw) * time.frameWidth).toFloat())
     }
 
     fun frameAtWindow(point: Offset): Int? {
@@ -1687,11 +1696,11 @@ private class TimelineView(val state: EditorState, private val density: Density,
         if (at.y >= rowTop(row) + rowH) {
             val (child, top) = groupRowAt(at) ?: return Hit.InlineBody
             if (at.y >= top + child.headerHeightPx(density) || at.x < child.sidebarWidth(state, expandedPath(child.path)).px) return Hit.InlineBody
-            val hostTime = timeScale().time(at.x)
+            val hostTime = contentTimeScale().time(at.x)
             val span = child.visibleRange()
             return if (!span.isEmpty() && hostTime >= span.first && hostTime < span.last + 1.0f) Hit.GroupBar(child) else Hit.InlineBody
         }
-        val time = timeScale()
+        val time = contentTimeScale()
         val left = time.x(layer.startTime.toFloat())
         val right = time.x(layer.endTime + 1f)
         val selected = layer.id == state.selectedId
@@ -1941,10 +1950,16 @@ private class TimelineView(val state: EditorState, private val density: Density,
 
     private fun scrubBy(dx: Float) {
         val time = timeScale()
+        val last = state.scene.lastFrame.coerceAtLeast(0)
         val start = scrubPosition?.takeIf { scrubFrame == state.playheadFrame } ?: time.nowFrame.toDouble()
-        val position = TimelineMath.scrubPosition(start, dx, time.frameWidth)
-        scrubPosition = position
-        scrubFrame = TimelineMath.scrubFrame(position, state.scene.lastFrame)
+        val raw = TimelineMath.scrubPosition(start, dx, time.frameWidth).coerceIn(0.0, last.toDouble())
+        val next = TimelineMath.scrubFrame(raw, time.nowFrame, last)
+        val bookmark = if (next != time.nowFrame && !deskLayout)
+            TimelineMath.bookmarkFrames(state.scene).filter { it in minOf(next, time.nowFrame)..maxOf(next, time.nowFrame) && it != time.nowFrame }
+                .minByOrNull { abs(it - time.nowFrame) } else null
+        scrubFrame = bookmark ?: next
+        scrubPosition = if (bookmark == null) raw else bookmark.toDouble()
+        showSnap(bookmark, scrubFrame)
         if (state.playheadFrame != scrubFrame) state.stepTo(scrubFrame)
     }
 
@@ -2629,19 +2644,20 @@ private suspend fun PointerInputScope.timelineGestures(view: TimelineView, onLon
 private fun DrawScope.drawTimeline(view: TimelineView, measurer: TextMeasurer, styles: TimelineStyles, eye: Painter, eyeOff: Painter, locks: List<Painter>, outline: Path, pictures: Map<Long, StripPicture>, proxies: Map<String, Float>, appear: Float = 1f) {
     val state = view.state
     val time = view.timeScale()
+    val content = view.contentTimeScale()
     val desktop = deskLayout
     val rulerLeft = if (desktop) view.headerWidth.coerceAtMost(size.width) else 0f
     if (desktop) drawRect(Am.Panel, Offset.Zero, Size(rulerLeft, size.height))
     if (view.layers.isNotEmpty()) drawWorkArea(view, time, rulerLeft, view.rulerH)
     clipRect(left = rulerLeft) {
-        drawRuler(time, state.scene.lastFrame, view.rulerH)
         if (desktop) drawDeskRulerLabels(view, time, measurer, styles)
+        else drawRuler(time, state.scene.lastFrame, view.dpPerSecond)
         if (state.scene.isElement || state.inGroup) drawRetimeMarks(state.scene, time)
     }
     if (view.layers.isNotEmpty() && !state.inGroup) drawCacheBar(state, time, rulerLeft, view.rulerH)
     fun paint(row: Int, layer: Layer) {
-        val rowTime = view.timeFor(layer.id, time)
-        drawRow(layer, layer.id == state.selectedId, view.shownTop(row, layer.id), rowTime, time, measurer, styles, if (layer.hidden) eyeOff else eye, locks.of(layer), outline, state.scene, pictures[layer.id], view.keyFrames(layer), view.faintKeyFrames(layer), appear, view.limits[layer.id], view.rowHeaderWidth(layer), layer.id == view.hoveredId, view.showsLayerControls(layer), view.scopeOf(layer)?.ref != null, view.inlineKeySelection.keys.filter { it.groups.isEmpty() && it.layerId == layer.id && it.ref == view.scopeOf(layer)?.ref }.map { it.frame }.toSet(), playhead = time.nowFrame, missing = layer.usesMissing(state.missingMedia), usable = state.sourcePick?.let { layer.id in it.usable })
+        val rowTime = view.timeFor(layer.id, content)
+        drawRow(layer, !state.editingGroupMember && layer.id == state.selectedId, view.shownTop(row, layer.id), rowTime, content, measurer, styles, if (layer.hidden) eyeOff else eye, locks.of(layer), outline, state.scene, pictures[layer.id], view.keyFrames(layer), view.faintKeyFrames(layer), appear, view.limits[layer.id], view.rowHeaderWidth(layer), layer.id == view.hoveredId, view.showsLayerControls(layer), view.scopeOf(layer)?.ref != null, view.inlineKeySelection.keys.filter { it.groups.isEmpty() && it.layerId == layer.id && it.ref == view.scopeOf(layer)?.ref }.map { it.frame }.toSet(), playhead = time.nowFrame, missing = layer.usesMissing(state.missingMedia), usable = state.sourcePick?.let { layer.id in it.usable })
         layer.mediaFill?.takeIf { it.video }?.let { proxies[it.uri] }?.let { done ->
             drawProxyProgress(rowTime.x(layer.startTime.toFloat()), rowTime.x(layer.endTime + 1f), view.shownTop(row, layer.id), done)
         }
@@ -2712,12 +2728,20 @@ private fun DrawScope.drawDeskFrame(view: TimelineView, time: TimeScale) {
 }
 
 private fun DrawScope.drawDeskRulerLabels(view: TimelineView, time: TimeScale, measurer: TextMeasurer, styles: TimelineStyles) {
-    val major = view.rulerSteps().major
-    val first = time.frameAt(view.headerWidth).coerceAtLeast(0) / major * major
+    val steps = view.rulerSteps()
+    val major = steps.major
+    val first = time.frameAt(view.headerWidth).coerceAtLeast(0) / steps.minor * steps.minor
     val last = min(time.frameAt(size.width), view.state.scene.lastFrame)
-    for (frame in first..last step major) {
-        val text = measurer.measure(view.rulerLabel(frame, major), styles.ruler)
-        drawText(text, topLeft = Offset(time.frameX(frame) + 4.dp.toPx(), 3.dp.toPx()))
+    for (frame in first..last step steps.minor) {
+        val x = time.frameX(frame)
+        if (frame % major == 0) {
+            drawRect(RulerMajor, Offset(x, 3.dp.toPx()), Size(TickWidth.toPx(), view.rulerH - 4.dp.toPx()))
+            val text = measurer.measure(view.rulerLabel(frame, major), styles.ruler)
+            drawText(text, topLeft = Offset(x + 4.dp.toPx(), 2.dp.toPx()))
+        } else {
+            val height = if (major / steps.minor % 2 == 0 && frame % (major / 2) == 0) 9.dp else TickShort
+            drawRect(RulerMinor, Offset(x, view.rulerH - 1.dp.toPx() - height.toPx()), Size(TickWidth.toPx(), height.toPx()))
+        }
     }
 }
 
@@ -2737,7 +2761,7 @@ private fun DrawScope.drawLifted(view: TimelineView, measurer: TextMeasurer, sty
             val step = LiftShadowStep.toPx()
             for (i in 1..4) drawRect(Color.Black, Offset(-i * step, top - i * step + step), Size(size.width + 2 * i * step, rowH + 2 * i * step), alpha = LIFT_SHADOW_ALPHA * amount)
             drawRect(TimelinePanelColor, Offset(0f, top), Size(size.width, rowH), alpha = amount)
-            drawRow(layer, id == state.selectedId, top, view.timeFor(id, time), time, measurer, styles, if (layer.hidden) eyeOff else eye, locks.of(layer), outline, state.scene, pictures[id], view.keyFrames(layer), view.faintKeyFrames(layer), appear, headerWidth = view.rowHeaderWidth(layer), hovered = id == view.hoveredId, controls = view.showsLayerControls(layer), activeKeys = view.scopeOf(layer)?.ref != null, playhead = time.nowFrame, missing = layer.usesMissing(state.missingMedia), usable = state.sourcePick?.let { layer.id in it.usable })
+            drawRow(layer, !state.editingGroupMember && id == state.selectedId, top, view.timeFor(id, time), time, measurer, styles, if (layer.hidden) eyeOff else eye, locks.of(layer), outline, state.scene, pictures[id], view.keyFrames(layer), view.faintKeyFrames(layer), appear, headerWidth = view.rowHeaderWidth(layer), hovered = id == view.hoveredId, controls = view.showsLayerControls(layer), activeKeys = view.scopeOf(layer)?.ref != null, playhead = time.nowFrame, missing = layer.usesMissing(state.missingMedia), usable = state.sourcePick?.let { layer.id in it.usable })
         }
     }
 }
@@ -2815,24 +2839,21 @@ private fun DrawScope.drawCacheBar(state: EditorState, time: TimeScale, left: Fl
     stripe(storage, Color(0xFF48A4F2))
 }
 
-private fun DrawScope.drawRuler(time: TimeScale, lastFrame: Int, rulerH: Float) {
-    val tickWidth = minOf(1.dp.toPx(), time.frameWidth)
-    val from = max(0f, time.frameX(0))
-    val to = min(size.width, time.frameX(lastFrame.coerceAtLeast(0)) + tickWidth)
-    if (to <= from) return
-    val bottom = rulerH - CacheBarHeight.toPx() - 1.dp.toPx()
-    fun ticks(period: Int, height: Float, color: Color) {
-        val start = time.patternStart(from, period)
-        val width = if (period == 1) minOf(tickWidth, time.frameWidth * 0.7f) else tickWidth
-        val interval = time.frameWidth * period
-        val edge = width / interval
-        val transparent = color.copy(alpha = 0f)
-        val brush = Brush.horizontalGradient(0f to color, edge to color, edge to transparent, 1f to transparent,
-            startX = start, endX = start + interval, tileMode = TileMode.Repeated)
-        drawRect(brush, Offset(from, bottom - height), Size(to - from, height))
+private fun DrawScope.drawRuler(time: TimeScale, lastFrame: Int, dpPerSecond: Float) {
+    val fps = time.fps
+    val step = (1..fps).firstOrNull { fps % it == 0 && it * dpPerSecond / fps >= 3f } ?: fps
+    val firstSecond = floor(time.time(0f) / 1000f).toInt().coerceAtLeast(0)
+    val lastSecond = minOf(floor(time.time(size.width) / 1000f).toInt(), lastFrame / fps)
+    for (second in firstSecond..lastSecond) for (i in 0 until fps step step) {
+        val frame = second * fps + i
+        if (frame > lastFrame) return
+        val height = when {
+            i == 0 -> 18.dp
+            i * 2 == fps -> 12.dp
+            else -> TickShort
+        }
+        drawRect(Am.Line, Offset(time.frameX(frame), 0f), Size(TickWidth.toPx(), height.toPx()))
     }
-    ticks(1, 5.dp.toPx(), RulerMinor)
-    ticks(10, 13.dp.toPx(), RulerMajor)
 }
 
 private fun DrawScope.drawRetimeMarks(scene: Scene, time: TimeScale) {
@@ -2854,6 +2875,7 @@ private fun DrawScope.drawRow(
     val barTop = top + BarInset.toPx()
     val barBottom = top + (RowHeight - BarInset).toPx()
     val centre = top + RowHeight.toPx() / 2
+    val chosen = selected || layer.id in MultiSelect.rootIds
     val left = time.x(layer.startTime.toFloat())
     val right = time.x(layer.endTime + 1f)
 
@@ -2869,18 +2891,18 @@ private fun DrawScope.drawRow(
     drawKeyframes(faintFrames, time, maxOf(left, headerWidth), right, centre, outline, false, emptySet(), playhead)
     drawKeyframes(keyFrames, time, maxOf(left, headerWidth), right, centre, outline, activeKeys, selectedKeys, playhead)
     if (deskLayout) {
-        val chosen = selected || layer.id in MultiSelect.rootIds
         drawDeskClipFrame(left, right, barTop, barBottom, headerWidth, chosen, hovered, limit)
         drawDeskHeader(layer, chosen, hovered, top, headerWidth, eye, lock, measurer, styles, layer.node["clippingMask"] == "true", controls)
     } else {
         if (selected || layer.id in MultiSelect.rootIds) {
-            drawGrip(outline, left, barTop, barBottom, start = true, appear, limit == true)
-            drawGrip(outline, right, barTop, barBottom, start = false, appear, limit == false)
+            drawGrip(outline, left, barTop, barBottom, start = true, appear, limit == true, chosen)
+            drawGrip(outline, right, barTop, barBottom, start = false, appear, limit == false, chosen)
         } else {
             drawGrabLines(Offset(size.width - HandleInset.toPx(), centre))
         }
-        drawHeader(top, eye, lock, layer.labelColour, layer.id in MultiSelect.rootIds, layer.node["clippingMask"] == "true", headerWidth, controls)
+        drawHeader(top, eye, lock, layer.labelColour, layer.id in MultiSelect.rootIds, layer.node["clippingMask"] == "true", headerWidth, controls, chosen, layer.locked || layer.timingLocked)
     }
+    if (chosen) drawSelectedTape(0f, top, maxOf(headerWidth, right), RowHeight.toPx())
     if (usable == false) drawRect(Am.TimelineBg, Offset(0f, top), Size(size.width, RowHeight.toPx()), alpha = 0.7f)
     else if (usable == true && right > left) drawRoundRect(Am.Accent, Offset(left + 1.dp.toPx(), barTop + 1.dp.toPx()), Size(right - left - 2.dp.toPx(), barBottom - barTop - 2.dp.toPx()), CornerRadius(BarRadius.toPx()), style = Stroke(2.dp.toPx()))
 }
@@ -2898,13 +2920,25 @@ private fun DrawScope.drawGroupClip(
     drawLabel(layer.shownName(), measurer, left, right, top, bottom, if (layer.kind == "audio") styles.audioLabel else styles.label)
 }
 
+internal fun DrawScope.drawSelectedTape(left: Float, top: Float, right: Float, height: Float) {
+    val stroke = height / 16f
+    val inset = stroke / 2
+    val width = minOf(right, size.width) - left - stroke
+    if (width <= 0f) return
+    val radius = CornerRadius(height / 2)
+    val far = CornerRadius(4.dp.toPx())
+    val rect = Rect(left + inset, top + inset, left + inset + width, top + height - inset)
+    val frame = Path().apply { addRoundRect(RoundRect(rect, topLeft = radius, bottomLeft = radius, topRight = far, bottomRight = far)) }
+    drawPath(frame, SelectedTape, style = Stroke(stroke))
+}
+
 private fun DrawScope.drawDeskClipFrame(left: Float, right: Float, top: Float, bottom: Float, headerWidth: Float, chosen: Boolean, hovered: Boolean, limit: Boolean?) {
     val from = max(left, headerWidth)
     val to = min(right, size.width)
     if (to <= from || !chosen && !hovered) return
     val stroke = (if (chosen) 2.dp else 1.dp).toPx()
     val inset = stroke / 2
-    drawRoundRect(if (chosen) Am.SelectionBorder else Color.White.copy(alpha = 0.65f), Offset(from + inset, top + inset), Size(to - from - stroke, bottom - top - stroke), CornerRadius(BarRadius.toPx()), style = Stroke(stroke))
+    drawRoundRect(if (chosen) SelectedTape else Color.White.copy(alpha = 0.65f), Offset(from + inset, top + inset), Size(to - from - stroke, bottom - top - stroke), CornerRadius(BarRadius.toPx()), style = Stroke(stroke))
     if (!chosen) return
     val width = 3.dp.toPx()
     val height = (bottom - top) * 0.5f
@@ -2927,19 +2961,19 @@ private fun DrawScope.drawDeskHeader(layer: Layer, chosen: Boolean, hovered: Boo
     if (clipped) drawClipHook(width - 2.dp.toPx() - trim + 1.dp.toPx(), top + height / 2)
     val radius = CornerRadius(pillHeight / 2)
     drawRoundRect(HeaderFill, pillTop, pill, radius)
-    if (chosen) drawRoundRect(Am.Accent.copy(alpha = 0.28f), pillTop, pill, radius)
+    if (chosen) drawRoundRect(SelectedTape, pillTop, pill, radius)
     else if (hovered) drawRoundRect(Am.Field, pillTop, pill, radius)
     else if (layer.isPlainGroup) drawRoundRect(GroupBar.copy(alpha = 0.18f), pillTop, pill, radius)
     drawRoundRect(HeaderEdge, pillTop, pill, radius, style = Stroke(0.5.dp.toPx()))
-    if (chosen) drawRect(Am.Accent, Offset(0f, pillTop.y), Size(3.dp.toPx(), pillHeight))
     layer.labelColour?.let { drawRect(Color(it.start), Offset(0f, pillTop.y), Size(3.dp.toPx(), pillHeight)) }
     val icon = eye.intrinsicSize
-    translate(EyeCentre.toPx() - icon.width / 2, top + (height - icon.height) / 2) { with(eye) { draw(icon) } }
-    if (controls) drawPadlock(lock, top, height)
+    translate(EyeCentre.toPx() - icon.width / 2, top + (height - icon.height) / 2) { with(eye) { draw(icon, colorFilter = if (chosen) ColorFilter.tint(tapeInk(!layer.hidden)) else null) } }
+    if (controls) drawPadlock(lock, top, height, if (chosen) tapeInk(layer.locked || layer.timingLocked) else null)
     val left = (thumbLeft(layer, controls) + ThumbSize + 4.dp).toPx()
     val room = (width - trim - left - DisclosureZone.toPx()).toInt()
     if (room < 1) return
-    val text = measurer.measure(layer.shownName(), if (layer.hidden) styles.hiddenHeader else styles.header, TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = room))
+    val label = if (layer.hidden) styles.hiddenHeader else styles.header
+    val text = measurer.measure(layer.shownName(), if (chosen) label.copy(color = tapeInk(!layer.hidden)) else label, TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = room))
     drawText(text, topLeft = Offset(left, top + (height - text.size.height) / 2))
 }
 
@@ -2974,7 +3008,8 @@ private fun DrawScope.drawBar(
     outline.rewind()
     outline.addRoundRect(RoundRect(from, top, to, bottom, CornerRadius(radius)))
     clipPath(outline) {
-        drawFrameCells(time, from, to, top, bottom)
+        val colors = layer.clipColors()
+        drawFrameCells(time, from, to, top, bottom, colors.first, colors.second)
         if (picture != null) {
             val tileHeight = (bottom - top).roundToInt().coerceAtLeast(1)
             val tileWidth = (tileHeight.toFloat() * picture.size.width / picture.size.height).roundToInt().coerceAtLeast(1)
@@ -2985,38 +3020,38 @@ private fun DrawScope.drawBar(
                 val bitmap = frame ?: picture.bitmap
                 drawImage(bitmap, srcOffset = if (frame == null) picture.offset else IntOffset.Zero,
                     srcSize = if (frame == null) picture.size else IntSize(bitmap.width, bitmap.height),
-                    dstOffset = IntOffset(x.roundToInt(), top.roundToInt()), dstSize = IntSize(tileWidth, tileHeight), alpha = 0.62f)
+                    dstOffset = IntOffset(x.roundToInt(), top.roundToInt()), dstSize = IntSize(tileWidth, tileHeight), alpha = 0.84f)
                 x += tileWidth
             }
         }
-        val typeColor = when {
-            layer.kind == "camera" -> CameraBar
-            layer.kind == "text" -> TextBar
-            layer.isPlainGroup -> GroupBar
-            layer.kind == "nullobj" -> NullBar
-            else -> null
-        }
-        typeColor?.let { drawRect(it, Offset(from, bottom - 2.dp.toPx()), Size(to - from, 2.dp.toPx())) }
-        drawCurrentCell(time, from, to, top, bottom)
+        drawCurrentCell(time, from, to, top, bottom, colors.first)
     }
 }
 
-internal fun DrawScope.drawFrameCells(time: TimeScale, from: Float, to: Float, top: Float, bottom: Float) {
+private fun Layer.clipColors(): Pair<Color, Color> = when {
+    kind == "camera" -> CameraBar to Color(0xFFC83D66)
+    kind == "text" -> TextBar to Am.TextBarStripe
+    isPlainGroup -> GroupBar to Color(0xFFD9772E)
+    kind == "nullobj" -> NullBar to NullBar.copy(alpha = 0.85f).compositeOver(Am.Line)
+    else -> Am.LayerBar to Am.LayerBarStripe
+}
+
+internal fun DrawScope.drawFrameCells(time: TimeScale, from: Float, to: Float, top: Float, bottom: Float, base: Color, stripe: Color) {
     val start = time.patternStart(from, 2)
-    val brush = Brush.horizontalGradient(0f to CellEven, 0.5f to CellEven, 0.5f to CellOdd, 1f to CellOdd,
+    val brush = Brush.horizontalGradient(0f to base, 0.5f to base, 0.5f to stripe, 1f to stripe,
         startX = start, endX = start + 2 * time.frameWidth, tileMode = TileMode.Repeated)
     drawRect(brush, Offset(from, top), Size(to - from, bottom - top))
 }
 
-internal fun DrawScope.drawCurrentCell(time: TimeScale, from: Float, to: Float, top: Float, bottom: Float) {
+internal fun DrawScope.drawCurrentCell(time: TimeScale, from: Float, to: Float, top: Float, bottom: Float, base: Color) {
     val left = max(from, time.originX)
-    val right = min(to, time.frameX(time.nowFrame + 1))
-    if (right > left) drawRect(CellCurrent, Offset(left, top), Size(right - left, bottom - top))
+    val right = min(to, time.keyX(time.nowFrame))
+    if (right > left) drawRect(Color.White.copy(alpha = 0.45f).compositeOver(base), Offset(left, top), Size(right - left, bottom - top))
 }
 
 private fun DrawScope.drawKeyframes(frames: List<Int>, time: TimeScale, left: Float, right: Float, centre: Float, outline: Path, active: Boolean, selected: Set<Int>, playhead: Int) {
     if (frames.isEmpty() || right <= left || right <= 0f || left >= size.width) return
-    clipRect(left = max(left, 0f), right = min(right, size.width)) {
+    clipRect(left = max(left, 0f), right = min(right + 5.dp.toPx(), size.width)) {
         for (frame in frames) {
             val x = time.keyX(frame)
             if (x !in left..right || x !in -5.dp.toPx()..size.width + 5.dp.toPx()) continue
@@ -3028,7 +3063,7 @@ private fun DrawScope.drawKeyframes(frames: List<Int>, time: TimeScale, left: Fl
 private fun DrawScope.drawOtherKeys(frames: List<Int>, scene: Scene, time: TimeScale, left: Float, right: Float, centre: Float, outline: Path) {
     if (frames.isEmpty()) return
     val half = Offset(KeyFaint.width.toPx() / 2, KeyFaint.height.toPx() / 2)
-    clipRect(left = max(left, 0f), right = min(right, size.width)) {
+    clipRect(left = max(left, 0f), right = min(right + 5.dp.toPx(), size.width)) {
         for (keyFrame in frames) {
             val x = time.x(scene.frameStart(keyFrame).toFloat())
             if (x < -half.x || x > size.width + half.x) continue
@@ -3063,7 +3098,7 @@ private fun DrawScope.drawLabel(label: String, measurer: TextMeasurer, left: Flo
     drawText(text, topLeft = Offset(left + inset, textTop))
 }
 
-private fun DrawScope.drawGrip(outline: Path, edge: Float, top: Float, bottom: Float, start: Boolean, appear: Float = 1f, limit: Boolean = false) {
+private fun DrawScope.drawGrip(outline: Path, edge: Float, top: Float, bottom: Float, start: Boolean, appear: Float = 1f, limit: Boolean = false, chosen: Boolean = false) {
     val width = (GripZone - GripGap * 2).toPx()
     val left = if (start) edge - GripGap.toPx() - width else edge + GripGap.toPx()
     if (left > size.width || left + width < 0) return
@@ -3075,14 +3110,14 @@ private fun DrawScope.drawGrip(outline: Path, edge: Float, top: Float, bottom: F
         if (start) RoundRect(rect, topLeft = far, bottomLeft = far, topRight = near, bottomRight = near)
         else RoundRect(rect, topLeft = near, bottomLeft = near, topRight = far, bottomRight = far),
     )
-    drawPath(outline, if (limit) LimitColor else GripColor, alpha = appear)
+    drawPath(outline, if (limit) LimitColor else if (chosen) SelectedTape else GripColor, alpha = appear)
 
     val centre = rect.center
     val reach = 1.95.dp.toPx() * if (start) 1 else -1
     val rise = 4.1.dp.toPx()
     val tip = Offset(centre.x - reach, centre.y)
     for (side in intArrayOf(-1, 1)) {
-        drawLine(TimelinePanelColor, Offset(centre.x + reach, centre.y + side * rise), tip, 1.5.dp.toPx(), StrokeCap.Round, alpha = appear)
+        drawLine(if (chosen) tapeInk(true) else TimelinePanelColor, Offset(centre.x + reach, centre.y + side * rise), tip, 1.5.dp.toPx(), StrokeCap.Round, alpha = appear)
     }
 }
 
@@ -3094,38 +3129,38 @@ private fun DrawScope.drawGrabLines(centre: Offset) {
     }
 }
 
-private fun DrawScope.drawPadlock(lock: Painter, top: Float, height: Float) {
+private fun DrawScope.drawPadlock(lock: Painter, top: Float, height: Float, tint: Color? = null) {
     val icon = lock.intrinsicSize
-    translate(LockCentre.toPx() - icon.width / 2, top + (height - icon.height) / 2) { with(lock) { draw(icon) } }
+    translate(LockCentre.toPx() - icon.width / 2, top + (height - icon.height) / 2) { with(lock) { draw(icon, colorFilter = tint?.let { ColorFilter.tint(it) }) } }
 }
 
-private fun DrawScope.drawHeader(top: Float, eye: Painter, lock: Painter, tag: LabelColour?, checked: Boolean, clipped: Boolean, width: Float, controls: Boolean) {
+private fun DrawScope.drawHeader(top: Float, eye: Painter, lock: Painter, tag: LabelColour?, checked: Boolean, clipped: Boolean, width: Float, controls: Boolean, chosen: Boolean, locked: Boolean) {
     val height = (RowHeight - HeaderInset * 2).toPx()
     val topLeft = Offset(-height, top + HeaderInset.toPx())
     val trim = if (clipped) ClipTrim.toPx() else 0f
     val pill = Size(width + height - trim, height)
     if (clipped) drawClipHook(width - trim + 1.dp.toPx(), top + RowHeight.toPx() / 2)
     val radius = CornerRadius(height / 2)
-    drawRoundRect(if (checked) Am.Accent else HeaderFill, topLeft, pill, radius)
+    drawRoundRect(if (chosen) SelectedTape else HeaderFill, topLeft, pill, radius)
     drawRoundRect(HeaderEdge, topLeft, pill, radius, style = Stroke(0.5.dp.toPx()))
     if (tag != null) drawRect(Color(tag.start), Offset(0f, topLeft.y + 0.7.dp.toPx()), Size(TagStripWidth.toPx(), height - 1.8.dp.toPx()))
-    if (controls) drawPadlock(lock, top, RowHeight.toPx())
+    if (controls) drawPadlock(lock, top, RowHeight.toPx(), if (chosen) tapeInk(locked) else null)
     if (MultiSelect.active) {
         if (checked) {
             val centre = Offset(EyeCentre.toPx(), top + RowHeight.toPx() / 2)
-            drawCircle(HeaderFill, 7.5.dp.toPx(), centre)
+            drawCircle(SelectedTape, 7.5.dp.toPx(), centre)
             val path = Path().apply {
                 moveTo(centre.x - 3.5.dp.toPx(), centre.y)
                 lineTo(centre.x - 1.dp.toPx(), centre.y + 2.5.dp.toPx())
                 lineTo(centre.x + 4.dp.toPx(), centre.y - 3.dp.toPx())
             }
-            drawPath(path, Am.Accent, style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(path, tapeInk(true), style = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round))
         }
         return
     }
     val icon = eye.intrinsicSize
     translate(EyeCentre.toPx() - icon.width / 2, top + (RowHeight.toPx() - icon.height) / 2) {
-        with(eye) { draw(icon) }
+        with(eye) { draw(icon, colorFilter = if (chosen) ColorFilter.tint(tapeInk(true)) else null) }
     }
 }
 

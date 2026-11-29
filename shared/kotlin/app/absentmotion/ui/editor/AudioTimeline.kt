@@ -50,8 +50,8 @@ internal fun DrawScope.drawAudioBar(outline: Path, layer: Layer, left: Float, ri
     outline.rewind()
     outline.addRoundRect(RoundRect(from, top, to, bottom, CornerRadius(radius)))
     clipPath(outline) {
-        drawFrameCells(time, from, to, top, bottom)
-        drawCurrentCell(time, from, to, top, bottom)
+        drawFrameCells(time, from, to, top, bottom, Am.AudioBar, Am.AudioWave.copy(alpha = 0.18f).compositeOver(Am.AudioBar))
+        drawCurrentCell(time, from, to, top, bottom, Am.AudioBar)
         val centre = (top + bottom) / 2
         drawLine(AudioWave.copy(alpha = 0.6f), Offset(from, centre), Offset(to, centre), 1.dp.toPx())
         val peaks = layer.node["src"]?.let { Waveforms.peaks(it) } ?: return@clipPath

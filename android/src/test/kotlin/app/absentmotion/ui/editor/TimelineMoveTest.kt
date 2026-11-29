@@ -26,12 +26,13 @@ class TimelineMoveTest {
 
     @Test fun scrubbingUsesTheWholeDragDistanceAndClampsTheDisplayedFrame() {
         val first = TimelineMath.scrubPosition(60.0, -3f, 10f)
-        assertEquals(60, TimelineMath.scrubFrame(first, 100))
+        assertEquals(60, TimelineMath.scrubFrame(first, 60, 100))
         val next = TimelineMath.scrubPosition(first, -3f, 10f)
-        assertEquals(61, TimelineMath.scrubFrame(next, 100))
-        assertEquals(59, TimelineMath.scrubFrame(TimelineMath.scrubPosition(60.0, 11f, 10f), 100))
-        assertEquals(0, TimelineMath.scrubFrame(TimelineMath.scrubPosition(60.0, 1000f, 10f), 100))
-        assertEquals(100, TimelineMath.scrubFrame(TimelineMath.scrubPosition(60.0, -1000f, 10f), 100))
+        assertEquals(60, TimelineMath.scrubFrame(next, 60, 100))
+        assertEquals(61, TimelineMath.scrubFrame(TimelineMath.scrubPosition(next, -7f, 10f), 60, 100))
+        assertEquals(59, TimelineMath.scrubFrame(TimelineMath.scrubPosition(60.0, 11f, 10f), 60, 100))
+        assertEquals(0, TimelineMath.scrubFrame(TimelineMath.scrubPosition(60.0, 1000f, 10f), 60, 100))
+        assertEquals(100, TimelineMath.scrubFrame(TimelineMath.scrubPosition(60.0, -1000f, 10f), 60, 100))
     }
 
     @Test fun aStoredFrameStartLandsOnItsTickAndTheKeyLandsInTheCell() {
@@ -42,7 +43,7 @@ class TimelineMoveTest {
         for (frame in 478..484) {
             assertEquals(timeline.frameX(frame), timeline.x(scene.frameStart(frame).toFloat()), 0f)
             assertEquals(frame, timeline.frameAt(timeline.frameX(frame)))
-            assertEquals(timeline.frameX(frame) + timeline.frameWidth / 2f, timeline.keyX(frame), 0f)
+            assertEquals(timeline.frameX(frame + 1), timeline.keyX(frame), 0f)
         }
         assertEquals(timeline.frameX(480), timeline.patternStart(399f, 10), 0f)
     }

@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -124,19 +123,19 @@ internal fun InlinePositionDetails(
                     val raw = at.element(track.ref)?.valueAt(at.t) ?: track.default
                     val value = raw?.toFloatOrNull()?.times(track.multiplier)
                     val display = if (track.ref == PropRef.Scale) {
-                        val (x, y) = at.scale.map { formatFixed(it * 100f, 1).removeSuffix(".0") }
-                        if (x == y) "$x%" else "$x × $y%"
+                        val axes = at.scale.map { formatFixed(it * 100f, 1).removeSuffix(".0") }
+                        (if (axes.distinct().size == 1) axes.first() else axes.joinToString(" × ")) + "%"
                     } else if (track.ref == PropRef.RotationXYZ) {
                         listOf(at.tilt[0], at.tilt[1], at.rotation).joinToString(" · ") { formatFixed(it, 1) + "°" }
                     } else {
                         value?.let { formatFixed(it, if (track.integer) 0 else 1) + track.unit } ?: raw.orEmpty()
                     }
-                    val active = layer.id == state.selectedId && state.selectedGroups == groups && state.inlineProperty != null &&
+                    val active = layer.id == state.selectedId && state.selectedGroups == groups && state.showsLayerInspector &&
                         (state.keyTarget?.ref ?: state.inlineProperty) == track.ref
                     Box(Modifier.fillMaxWidth().height(inlineTrackHeight)
                         .background((if (active) Am.Field else TimelinePanelColor).copy(alpha = 0.65f))) {
                         val currentFrame = if (groups.isNotEmpty()) scene.frameAt(sampleMs) else state.playheadFrame
-                        InlinePositionKeys(layer, track, track.frames(scene, layer), currentFrame.takeIf { active || state.inlineProperty == null }, Modifier.matchParentSize(), xOf, selection, groups)
+                        InlinePositionKeys(layer, track, track.frames(scene, layer), currentFrame.takeIf { active || state.inlineProperty == null }, Modifier.matchParentSize(), xOf, selection, groups, active)
                         Row(Modifier.width(labelWidth).fillMaxHeight().background(TimelinePanelColor.copy(alpha = 0.32f))
                             .then(if (openEditor == null) Modifier else Modifier.inlineTap(openEditor))
                             .drawBehind {
@@ -186,7 +185,7 @@ internal class InlineKeySelection {
 @Composable
 private fun InlinePositionKeys(
     layer: Layer, track: InlineTrack, frames: List<Int>, currentFrame: Int?, modifier: Modifier,
-    xOf: (Int) -> Float, selection: InlineKeySelection, groups: List<Long>,
+    xOf: (Int) -> Float, selection: InlineKeySelection, groups: List<Long>, active: Boolean,
 ) {
     Canvas(modifier) {
         val y = center.y
@@ -195,26 +194,25 @@ private fun InlinePositionKeys(
             val x = xOf(frame)
             if (x !in 0f..size.width) continue
             val selected = InlineKey(layer.id, track.ref, frame, groups) in selection.keys
-            drawTimelineKeyAt(diamond, x, y, true, selected, frame == currentFrame)
+            drawTimelineKeyAt(diamond, x, y, active, selected, frame == currentFrame)
         }
     }
 }
 
 internal fun DrawScope.drawTimelineKeyAt(diamond: Path, x: Float, y: Float, active: Boolean, selected: Boolean, current: Boolean) {
-    val halfWidth = 7.dp.toPx()
-    val halfHeight = 10.dp.toPx()
+    val halfWidth = 4.5.dp.toPx()
+    val halfHeight = 7.dp.toPx()
     diamond.rewind()
     diamond.moveTo(x, y - halfHeight)
     diamond.lineTo(x + halfWidth, y)
     diamond.lineTo(x, y + halfHeight)
     diamond.lineTo(x - halfWidth, y)
     diamond.close()
-    val outline = when {
-        selected -> Am.Cool
-        current && active -> Am.Accent
-        else -> TimelinePanelColor.copy(alpha = 0.65f)
+    if (active) {
+        val border = if (selected) Am.Cool else if (current) Am.Accent else TimelinePanelColor
+        drawPath(diamond, border, style = Stroke((if (selected || current) 3.5.dp else 2.dp).toPx(), join = StrokeJoin.Round))
+        drawPath(diamond, Am.OnDark)
+    } else {
+        drawPath(diamond, Am.OnDark.copy(alpha = 0.67f), style = Stroke(1.dp.toPx(), join = StrokeJoin.Round))
     }
-    if (active) drawPath(diamond, outline, style = Stroke(3.dp.toPx(), join = StrokeJoin.Round))
-    drawPath(diamond, Color.White.copy(alpha = if (active) 1f else 0.42f),
-        style = Stroke(1.2.dp.toPx(), join = StrokeJoin.Round))
 }

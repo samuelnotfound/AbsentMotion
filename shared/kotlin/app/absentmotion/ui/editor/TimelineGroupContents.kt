@@ -76,7 +76,8 @@ internal class TimelineGroupRow(
 
     fun indent(state: EditorState): Dp = if (selected(state) && state.showsLayerInspector) 0.dp else (groups.size.coerceAtMost(4) * 14 + 8).dp
     fun selected(state: EditorState): Boolean = state.selectedId == layer.id && state.selectedGroups == groups
-    fun showsLayerControls(state: EditorState, expanded: Boolean): Boolean = expanded || (selected(state) && state.showsLayerInspector)
+    fun showsLayerControls(state: EditorState, expanded: Boolean): Boolean = expanded || (selected(state) && state.showsLayerInspector) ||
+        (MultiSelect.active && groups == MultiSelect.groups && layer.id in MultiSelect.ids)
     fun sidebarWidth(state: EditorState, expanded: Boolean): Dp {
         val icons = if (!showsLayerControls(state, expanded)) 2
             else 4 + (if (layer.isPlainGroup) 1 else 0) + (if (layer.canToggleMotionBlur) 1 else 0)
@@ -149,23 +150,25 @@ internal fun TimelineGroupContents(
             val open = isExpanded(row.path)
             val selected = row.selected(state)
             val checked = MultiSelect.active && row.groups == MultiSelect.groups && layer.id in MultiSelect.ids
+            val framed = selected || checked
             val indent = row.indent(state)
+            fun ink(active: Boolean, normal: Color) = if (framed) tapeInk(active) else normal
             val scope = state.keyScope.takeIf { selected && state.showsLayerInspector }
             val controls = row.showsLayerControls(state, open)
             val sidebarWidth = row.sidebarWidth(state, open)
             val openLayer: (() -> Unit)? = if (row.editable && !state.lookOnly) { { onOpen(row, null) } } else null
             val layerTap = if (openLayer == null) Modifier else Modifier.inlineTap(openLayer)
             Box(Modifier.fillMaxWidth().height(GroupRowHeight).background(if (selected || checked) Am.Field else TimelinePanelColor)) {
-                GroupMemberClip(row, sidebarWidth, xAt, keyXAt, openLayer, drawClip, Modifier.matchParentSize(), selected, scope, state.sampleMs, selection)
+                GroupMemberClip(row, sidebarWidth, xAt, keyXAt, openLayer, drawClip, Modifier.matchParentSize(), selected, scope, state.sampleMs, selection, framed, indent)
                 Row(Modifier.width(sidebarWidth).fillMaxHeight().padding(start = indent, top = 2.dp, bottom = 2.dp)
-                    .clip(RoundedCornerShape(50)).background(if (checked) Am.Accent else Am.Button).padding(start = GroupSidebarStart, end = GroupSidebarEnd),
+                    .clip(RoundedCornerShape(50)).background(if (framed) SelectedTape else Am.Button).padding(start = GroupSidebarStart, end = GroupSidebarEnd),
                     verticalAlignment = Alignment.CenterVertically) {
                     val visibility = stringResource(if (layer.hidden) R.string.a11y_show_layer else R.string.a11y_hide_layer)
                     val toggleVisibility = if (row.editable && !state.lookOnly) Modifier.inlineTap {
                         state.editGroupMember(row) { it.withHidden(!it.hidden) }
                     } else Modifier
                     Box(Modifier.size(GroupIconWidth).then(toggleVisibility), contentAlignment = Alignment.Center) {
-                        PanelIcon(if (layer.hidden) TimelineIcons.EyeOff else TimelineIcons.Eye, Am.OnDarkDim,
+                        PanelIcon(if (layer.hidden) TimelineIcons.EyeOff else TimelineIcons.Eye, ink(!layer.hidden, Am.OnDarkDim),
                             size = 16.dp, description = visibility)
                     }
                     if (controls) {
@@ -175,14 +178,14 @@ internal fun TimelineGroupContents(
                         } else Modifier
                         Box(Modifier.size(GroupIconWidth).then(lockAction), contentAlignment = Alignment.Center) {
                             PanelIcon(if (layer.locked || layer.timingLocked) TimelineIcons.Lock else TimelineIcons.LockOpen,
-                                Am.OnDarkDim, size = 13.dp, description = lockLabel)
+                                ink(layer.locked || layer.timingLocked, Am.OnDarkDim), size = 13.dp, description = lockLabel)
                         }
                         val dimension = stringResource(R.string.layer_3d_controls)
                         val toggle3d = if (!state.lookOnly && row.editable && layer.canToggle3D) Modifier.inlineTap {
                             state.editGroupMember(row) { it.withThreeD(!it.uses3D) }
                         } else Modifier
                         Box(Modifier.size(GroupIconWidth).then(toggle3d), contentAlignment = Alignment.Center) {
-                            PanelIcon(ChromeIcons.ObjectTab, if (layer.uses3D) Color(0xFFFF8F66) else Am.OnDarkDim,
+                            PanelIcon(ChromeIcons.ObjectTab, ink(layer.uses3D, if (layer.uses3D) Color(0xFFFF8F66) else Am.OnDarkDim),
                                 size = 14.dp, description = dimension)
                         }
                         if (layer.isPlainGroup) {
@@ -192,7 +195,7 @@ internal fun TimelineGroupContents(
                             Box(Modifier.size(GroupIconWidth).then(toggleCollapse), contentAlignment = Alignment.Center) {
                                 val label = stringResource(if (layer.collapsesTransforms) R.string.layer_expand_transforms else R.string.layer_collapse_transforms)
                                 val tint = if (layer.collapsesTransforms) Am.Accent else Am.OnDarkDim
-                                PanelIcon(PanelIcons.Brightness, tint, size = 14.dp, description = label)
+                                PanelIcon(PanelIcons.Brightness, ink(layer.collapsesTransforms, tint), size = 14.dp, description = label)
                             }
                         }
                         if (layer.canToggleMotionBlur) {
@@ -202,7 +205,7 @@ internal fun TimelineGroupContents(
                             Box(Modifier.size(GroupIconWidth).then(toggleBlur), contentAlignment = Alignment.Center) {
                                 val label = stringResource(if (layer.motionBlurEnabled) R.string.layer_disable_motion_blur else R.string.layer_enable_motion_blur)
                                 val tint = if (layer.motionBlurEnabled) Am.Accent else Am.OnDarkDim
-                                PanelIcon(PanelIcons.MotionBlur, tint, size = 14.dp, description = label)
+                                PanelIcon(PanelIcons.MotionBlur, ink(layer.motionBlurEnabled, tint), size = 14.dp, description = label)
                             }
                         }
                     }
@@ -214,7 +217,7 @@ internal fun TimelineGroupContents(
                     }
                     Box(Modifier.size(GroupDisclosureWidth).inlineTap { onExpand(row.path) }, contentAlignment = Alignment.Center) {
                         PanelIcon(if (open) ChromeIcons.ChevronDown else ChromeIcons.ChevronRight,
-                            if (open) Am.Accent else Am.OnDarkDim, size = 14.dp)
+                            ink(open, if (open) Am.Accent else Am.OnDarkDim), size = 14.dp)
                     }
                 }
             }
@@ -237,7 +240,7 @@ internal fun TimelineGroupContents(
 private fun GroupMemberClip(
     row: TimelineGroupRow, sidebarWidth: Dp, xAt: (Double) -> Float, keyXAt: (Double) -> Float, onOpen: (() -> Unit)?,
     drawClip: DrawScope.(Layer, Path, Float, Float) -> Unit, modifier: Modifier,
-    selected: Boolean, scope: KeyScope?, timeMs: Int, selection: InlineKeySelection,
+    selected: Boolean, scope: KeyScope?, timeMs: Int, selection: InlineKeySelection, framed: Boolean, indent: Dp,
 ) {
     val range = row.visibleRange()
     if (range.isEmpty()) return
@@ -262,6 +265,7 @@ private fun GroupMemberClip(
                 val visibleRight = minOf(right, size.width)
                 if (visibleLeft >= visibleRight) return@Canvas
                 drawClip(layer, outline, left, right)
+                if (framed) drawSelectedTape(indent.toPx(), 0f, maxOf(right, sidebarWidth.roundToPx().toFloat()), size.height)
                 val current = row.owner.frameAt(row.localTime(timeMs))
                 clipRect(left = visibleLeft, right = visibleRight) {
                     for ((frames, strong) in listOf(faint to false, active to true)) for (frame in frames) {
