@@ -311,7 +311,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
     val pivot: FloatArray get() = transform("pivot", 0f, 0f, 0f)
     val scale: FloatArray
         get() {
-            val xy = transform("scale", 1f, 1f)
+            val xy = transform("scale", 1f, 1f).copyOf(2)
             if (!uses3D) return xy
             val legacy = if (kind == "nullobj" || kind == "model") kotlin.math.sqrt(kotlin.math.abs(xy[0] * xy[1])) else 1f
             return transform("scale", 1f, 1f, legacy)
@@ -403,8 +403,8 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
             PropRef.Scale -> scaleDimensionsSeparated
             else -> false
         }
-        val next = if (ref == PropRef.Scale && uses3D && values.size == 2 && propertyElement(ref)?.hasDepthScale() == true)
-            values + scale[2] else values
+        val next = if (ref == PropRef.Scale && !separated && values.size == 2 && propertyElement(ref)?.hasDepthScale() == true)
+            values + transform("scale", 1f, 1f, 1f)[2] else values
         return if (separated) withTransformAxes(ref, *next) else withValue(ref, formatFloats(next))
     }
 

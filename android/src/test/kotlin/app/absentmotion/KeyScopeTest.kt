@@ -225,7 +225,9 @@ class KeyScopeTest {
         val changed = keyed.withTransform("scale", 1.5f, 1.5f)
         assertEquals(listOf(20), changed.keys(ref))
         assertEquals(2f, changed.scale[2], 0.001f)
-        assertEquals(2, changed.withThreeD(false).scale.size)
+        val flat = changed.withThreeD(false).withTransform("scale", 2f, 2f)
+        assertEquals(2, flat.scale.size)
+        assertEquals(2f, flat.withThreeD(true).scale[2], 0.001f)
     }
 
     @Test fun incompatibleScaleAxesKeepTheirOwnEditableCurvesWithTheChainOn() {
