@@ -33,13 +33,11 @@ internal fun ScaleAxes(projection: PivotProjection, point: FloatArray, scale: Fl
         val centre = axes.point() ?: return@Canvas
         for ((axis, base) in AxisColors.withIndex()) {
             val tip = axes.handle(axis) ?: continue
-            val color = base.copy(alpha = if (axis == 2) 0.44f else 1f)
+            val color = base
             drawLine(GizmoShadow, centre, tip, 5.dp.toPx(), StrokeCap.Round)
             drawLine(color, centre, tip, 1.5.dp.toPx(), StrokeCap.Round)
-            if (axis < 2) {
-                val half = 3.5.dp.toPx()
-                drawRect(color, tip - Offset(half, half), Size(half * 2, half * 2))
-            }
+            val half = 3.5.dp.toPx()
+            drawRect(color, tip - Offset(half, half), Size(half * 2, half * 2))
         }
         drawCircle(GizmoShadow, 4.dp.toPx(), centre)
         drawCircle(Color.White, 2.4.dp.toPx(), centre)

@@ -122,7 +122,7 @@ bool Solid(const Layer& l, const Placement& p) { return p.tilt != SkM44() || p.p
 
 Placement ContentPlacement(const Placement& p) {
     if (p.pivotZ == 0) return p;
-    const SkV4 offset = p.tilt.map(0, 0, -p.pivotZ, 0);
+    const SkV4 offset = p.tilt.map(0, 0, -p.pivotZ * p.depthScale, 0);
     const SkVector xy = SkMatrix::RotateDeg(p.rotation).mapVector({offset.x, offset.y});
     Placement content = p;
     content.location += xy;
@@ -226,8 +226,7 @@ SkM44 LayerPivotMatrix(const Scene& scene, const Layer& layer, double timeMs) {
     const float t = layer.localTime(timeMs);
     SkMatrix xy;
     if (layer.kind != "model") xy.setSkew(tanf(layer.skew.get(0, t, 0)), tanf(layer.skew.get(1, t, 0)));
-    const float zScale = layer.kind == "model" ? std::sqrt(std::fabs(p.scale.fX * p.scale.fY)) : 1;
-    return Space(v, p) * SkM44(xy) * SkM44::Scale(p.scale.fX, p.scale.fY, zScale)
+    return Space(v, p) * SkM44(xy) * SkM44::Scale(p.scale.fX, p.scale.fY, p.depthScale)
         * SkM44::Translate(-p.pivot.fX, -p.pivot.fY, -p.pivotZ);
 }
 
@@ -379,21 +378,22 @@ bool SeenPlacement(const Layer& l, double timeMs, Placement* out, bool flat) {
     return true;
 }
 
-void SeenPieces(const Layer& l, double timeMs, SkPoint center, const SkM44& orientation, PieceView* view) {
+void SeenPieces(const Layer& l, double timeMs, SkPoint center, const SkM44&, PieceView* view) {
     const Sight& s = l.sight;
-    if (!s.layers || !s.layer || !s.camera || l.projected || l.kind == "camera") return;
-    const View v = LayerView(*s.layers, *s.camera, s.width, s.height, timeMs);
-    const Placement p = EffectivePlacement(*s.layers, *s.layer, timeMs);
+    if (!s.layers || !s.layer || !l.spatial() || l.kind == "camera") return;
+    const View v = SelectView(*s.layers, s.camera, s.width, s.height, timeMs, s.editorView);
+    const Placement p = ContentPlacement(EffectivePlacement(*s.layers, *s.layer, timeMs));
     const SkM44 turn = v.tilt * SkM44::Rotate({0, 0, 1}, -v.rotation * 3.14159265f / 180);
     const SkV4 anchor = turn.map(p.location.fX - v.eye.fX, p.location.fY - v.eye.fY, p.z - v.eyeZ, 0);
     const float k = v.focal / (v.orthographic ? OrthoDistance(v) : std::max(anchor.z, kNearest));
+    if (!(k > 0) || !std::isfinite(k)) return;
     view->unit = 1 / k;
     view->turn = turn.transpose();
-    view->tilted = v.tilt != SkM44();
-    if (!view->tilted) return;
+    view->tilted = true;
     const SkPoint seen = Look(v, p).location;
-    const SkV4 shift = orientation.map((center.fX - seen.fX) / k, (center.fY - seen.fY) / k, 0, 0);
-    view->lens = Lens(v) * SkM44::Translate(anchor.x + shift.x, anchor.y + shift.y, anchor.z + shift.z) * SkM44::Scale(view->unit, view->unit, view->unit);
+    const SkV4 shift{(center.fX - seen.fX) / k, (center.fY - seen.fY) / k, 0, 0};
+    view->lens = Lens(v) * SkM44::Translate(anchor.x + shift.x, anchor.y + shift.y, anchor.z)
+        * SkM44::Scale(view->unit, view->unit, view->unit);
 }
 
 bool SeenFlat(const Layer& l, double timeMs, depth::Flat* out) {
@@ -422,7 +422,7 @@ bool SeenFlat(const Layer& l, double timeMs, depth::Flat* out) {
     std::array<SkV4, 8> clip;
     int n = 0;
     if (l.projected) {
-        const SkM44 full = p.space * SkM44::Translate(0, 0, -p.pivotZ) * SkM44(local);
+        const SkM44 full = p.space * SkM44::Translate(0, 0, -p.pivotZ * p.depthScale) * SkM44(local);
         for (int i = 0; i < 4; i++) {
             const SkV4 u = full.map(corners[i].fX, corners[i].fY, 0, 1), w = full.map(corners[(i + 1) % 4].fX, corners[(i + 1) % 4].fY, 0, 1);
             const float du = u.z - kNearest, dw = w.z - kNearest;

@@ -287,7 +287,8 @@ Placement Effective(const std::vector<Layer>& siblings, const Layer& l, double t
     }
     flat = flat || !l.spatial();
     Placement own = Own(l, timeMs);
-    if (l.kind == "nullobj") own.depthScale = (float)std::sqrt(std::fabs((double)own.scale.fX * own.scale.fY));
+    const float legacyDepth = l.kind == "nullobj" || l.kind == "model" ? std::sqrt(std::fabs(own.scale.fX * own.scale.fY)) : 1;
+    own.depthScale = !flat && l.has3DTransforms() ? l.scale.get(2, l.localTime(timeMs), legacyDepth) : legacyDepth;
     if (flat || !l.has3DTransforms()) {
         own.z = own.pivotZ = 0;
         own.tilt = SkM44();
@@ -351,7 +352,7 @@ Placement CollapsedPlacement(const CollapsedLayer& child, double timeMs) {
 
 SkMatrix MatrixOf(const Placement& p, const Layer& l, float t, bool flat) {
     const bool projected = l.projected && !flat;
-    SkMatrix m = projected ? (p.space * SkM44::Translate(0, 0, -p.pivotZ)).asM33() : SkMatrix::Translate(p.location.fX, p.location.fY);
+    SkMatrix m = projected ? (p.space * SkM44::Translate(0, 0, -p.pivotZ * p.depthScale)).asM33() : SkMatrix::Translate(p.location.fX, p.location.fY);
     if (l.collapsed && !projected && !l.spatial()) m = (SkM44(m) * p.tilt).asM33();
     if (!projected) m.preRotate(p.rotation);
     m.preSkew(tanf(l.skew.get(0, t, 0)), tanf(l.skew.get(1, t, 0)));
@@ -653,6 +654,7 @@ void DrawGroup(SkCanvas* canvas, const Layer& l, double timeMs, const MediaPictu
             scene.fps = std::max(1, (int)group.retiming.fps);
             scene.depthOrder = group.innerDepthOrder.value_or(previous && previous->depthOrder);
             scene.pieceOrder = group.innerPieceOrder.value_or(previous && previous->pieceOrder);
+            scene.autoPieceOrder = !group.innerPieceOrder.has_value() && (!previous || previous->autoPieceOrder);
             scene.motionBlurAngle = MotionBlurAngle();
             if (previous) {
                 for (const double beat : previous->beats) {
@@ -1265,7 +1267,10 @@ void DrawContent(SkCanvas* canvas, const std::vector<Layer>& siblings, const Lay
     const bool alone = emits && std::any_of(l.effects.begin(), l.effects.end(), [&](const LayerEffect& e) { return Emits(e) && order(e) == 2; });
     SkMatrix flat, projection, unproject;
     Placement facing;
-    const bool onPlane = effects && l.projected && l.kind != "model" && !copies && !emits && !gEffects->lifted(l) && !gEffects->behind(l) &&
+    const bool emitsGeometry = std::any_of(l.effects.begin(), l.effects.end(), [](const LayerEffect& e) {
+        return !e.hidden && pieces3d::IsEffect(e.id);
+    });
+    const bool onPlane = effects && !emitsGeometry && l.projected && l.kind != "model" && !copies && !emits && !gEffects->lifted(l) && !gEffects->behind(l) &&
                          SeenPlacement(l, timeMs, &facing, true) && (flat = MatrixOf(facing, l, t, true)).invert(&unproject) &&
                          (projection = SkMatrix::Concat(seen, unproject)).invert(&unproject) && projection.isFinite();
     auto own = [&](SkCanvas* canvas) {
@@ -2494,7 +2499,14 @@ void DrawList(SkCanvas* canvas, const std::vector<Layer>& listed, int width, int
     std::vector<Layer> inherited, expanded, storage;
     const auto& withEffects = InheritEffects(listed, &inherited) ? inherited : listed;
     const std::vector<Layer>& source = CollapseStack(withEffects, timeMs, gEffects, &expanded);
-    const bool pieces = gScene && gScene->depthOrder && gScene->pieceOrder;
+    const bool pieces = gScene && gScene->depthOrder && (gScene->pieceOrder ||
+        (gScene->autoPieceOrder && std::any_of(source.begin(), source.end(), [timeMs](const Layer& l) {
+            return l.spatial() && l.mixPieces && l.activeAt(timeMs) &&
+                (l.kind == "model" || std::any_of(l.effects.begin(), l.effects.end(), [&](const LayerEffect& e) {
+                    return !e.hidden && (pieces3d::IsEffect(e.id) ||
+                        (Emits(e) && Setting(e, "depth", l.localTime(timeMs), 0) >= 0.5f));
+                }));
+        })));
     const bool seen = SeeLayers(source, width, height, top, gScene ? gScene->fps : 30, timeMs, gScene && gScene->depthOrder, &storage);
     if (seen) FaceForward(&storage);
     if (seen && !pieces) SplitSeen(&storage, timeMs);

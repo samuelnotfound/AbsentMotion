@@ -153,7 +153,7 @@ SkM44 Spin(const Layer& l, double timeMs) {
 SkM44 Body(const Layer& l, const Placement& p, double timeMs) {
     const float size = l.value("size", 0, l.localTime(timeMs), 200);
     const float sx = p.scale.fX, sy = p.scale.fY;
-    return p.space * SkM44::Scale(sx, sy, std::sqrt(std::fabs(sx * sy))) * SkM44::Translate(-p.pivot.fX, -p.pivot.fY, -p.pivotZ) * Spin(l, timeMs) *
+    return p.space * SkM44::Scale(sx, sy, p.depthScale) * SkM44::Translate(-p.pivot.fX, -p.pivot.fY, -p.pivotZ) * Spin(l, timeMs) *
            SkM44::Scale(size, size, size);
 }
 
@@ -216,7 +216,7 @@ void DrawModel(SkCanvas* canvas, const Layer& l, double timeMs, float alpha, con
     const SkM44 spin = Spin(l, timeMs);
     const float sx = p.scale.fX, sy = p.scale.fY;
     const SkM44 full = canvas->getLocalToDevice() * Body(l, p, timeMs);
-    const float sz = std::sqrt(std::fabs(sx * sy));
+    const float sz = p.depthScale;
     const SkM44 unscale = SkM44::Scale(sx != 0 ? 1 / sx : 0, sy != 0 ? 1 / sy : 0, sz != 0 ? 1 / sz : 0);
     const SkM44 turn = p.turn * unscale * spin;
     const SkM44 worldTurn = SkM44::Rotate({0, 0, 1}, p.rotation * kRadians) * p.tilt * unscale * spin;

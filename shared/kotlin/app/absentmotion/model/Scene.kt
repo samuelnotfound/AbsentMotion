@@ -102,7 +102,7 @@ value class Scene(val node: XmlNode) {
 
     fun withTitle(title: String) = Scene(node.with("title", title))
     fun withDepthOrder(on: Boolean) = Scene(node.with("depthOrder", on.toString()))
-    fun withPieceOrder(on: Boolean) = Scene(node.with("depthSort", if (on) "piece" else null))
+    fun withPieceOrder(on: Boolean) = Scene(node.with("depthSort", if (on) "piece" else "layer"))
     fun mixing(layer: Layer): Boolean = depthOrder && pieceOrder && layer.mixesPieces
     fun withMixing(id: Long, on: Boolean): Scene =
         (if (on) withDepthOrder(true).withPieceOrder(true) else this).update(id) { it.withMixPieces(on) }
@@ -309,7 +309,13 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
 
     val location: FloatArray get() = transform("location", 0f, 0f, 0f)
     val pivot: FloatArray get() = transform("pivot", 0f, 0f, 0f)
-    val scale: FloatArray get() = transform("scale", 1f, 1f)
+    val scale: FloatArray
+        get() {
+            val xy = transform("scale", 1f, 1f)
+            if (!uses3D) return xy
+            val legacy = if (kind == "nullobj" || kind == "model") kotlin.math.sqrt(kotlin.math.abs(xy[0] * xy[1])) else 1f
+            return transform("scale", 1f, 1f, legacy)
+        }
     val opacity: Float get() = transform("opacity", 1f)[0]
 
     val rotation: Float get() = -transform("rotation", 0f)[0]
@@ -355,7 +361,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
     }
 
     fun transform(name: String, vararg defaults: Float): FloatArray =
-        displayNumbers[PropRef(PropRef.Kind.Transform, name)]?.copyOf(defaults.size) ?: floats(node.child("transform")?.child(name)?.valueAt(t), defaults)
+        displayNumbers[PropRef(PropRef.Kind.Transform, name)]?.let { values -> defaults.copyOf().also { values.copyInto(it, endIndex = minOf(values.size, it.size)) } } ?: floats(node.child("transform")?.child(name)?.valueAt(t), defaults)
 
     fun propText(name: String): String? = element(PropRef.shape(name))?.valueAt(t)
 
@@ -397,7 +403,9 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
             PropRef.Scale -> scaleDimensionsSeparated
             else -> false
         }
-        return if (separated) withTransformAxes(ref, *values) else withValue(ref, formatFloats(values))
+        val next = if (ref == PropRef.Scale && uses3D && values.size == 2 && propertyElement(ref)?.hasDepthScale() == true)
+            values + scale[2] else values
+        return if (separated) withTransformAxes(ref, *next) else withValue(ref, formatFloats(next))
     }
 
     internal val positionDimensionsSeparated: Boolean
@@ -412,7 +420,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
     }
 
     internal fun withTransformAxes(ref: PropRef, vararg values: Float): Layer {
-        val before = transform(ref.name, *floats(ref.axisDefaults(), FloatArray(0)))
+        val before = if (ref == PropRef.Scale) scale else transform(ref.name, *floats(ref.axisDefaults(), FloatArray(0)))
         return values.indices.fold(this) { layer, index ->
             if (values[index] == before.getOrElse(index) { 0f }) layer
             else layer.withValue(ref.copy(component = index), formatFloats(floatArrayOf(values[index])))
@@ -439,6 +447,10 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         if (linked == scaleLinked) return this
         return copy(node = node.with("scaleLinked", if (linked) null else "false"))
     }
+
+    private fun XmlNode.hasDepthScale(): Boolean = this["value"]?.count { it == ',' } == 2 ||
+        keyframes.any { it.v.count { c -> c == ',' } == 2 } ||
+        children.any { it.name == "axis" && it["index"] == "2" }
 
     private val sharedScale by lazy { propertyElement(PropRef.Scale)?.joinTransformAxes(PropRef.Scale) }
 
@@ -557,7 +569,7 @@ data class Layer(val node: XmlNode, val t: Float = 0f, val snap: ClosedFloatingP
         }
         val scoped = if (scope == null) node else scopeNode(scope) ?: return emptyList()
         if (scope?.ref == PropRef.Scale && scoped.children.any { it.name == "axis" }) {
-            for (axis in 0..1) walk(scoped.axisTrack(axis, PropRef.Scale.axisDefaults()))
+            for (axis in 0..(if (uses3D) 2 else 1)) walk(scoped.axisTrack(axis, PropRef.Scale.axisDefaults()))
         } else {
             walk(scoped)
         }

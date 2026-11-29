@@ -82,7 +82,7 @@ internal fun inlineTrackSections(
             transform += InlineTrack(PropRef.Scale, size)
         }
     } else {
-        vector(PropRef.Scale, size, "XY", PropRef.Scale.axisDefaults(), 100f, "%")
+        vector(PropRef.Scale, size, if (layer.uses3D) "XYZ" else "XY", PropRef.Scale.axisDefaults(), 100f, "%")
     }
     vector(PropRef.Pivot, AppText.get(R.string.a11y_tab_pivot), xyz, "0,0,0")
     vector(PropRef.Skew, AppText.get(R.string.a11y_tab_skew), "XY", "0,0", (180 / Math.PI).toFloat(), "°")

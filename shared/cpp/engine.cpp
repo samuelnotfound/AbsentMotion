@@ -1274,10 +1274,8 @@ int EngineImpl::renderFrame(Target* target, double timeMs, uint32_t background, 
     if (fScene.width <= 0 || fScene.height <= 0) return -1;
     SetCameraView(true);
     return this->frame(target, presentTimeNs, false, [&](SkCanvas* canvas) {
-        canvas->clear(background);
-        canvas->scale((float)target->width / fScene.width, (float)target->height / fScene.height);
         const LayerEffects fx = this->layerEffects();
-        DrawScene(canvas, fScene, timeMs, this->pictures(), &fx);
+        DrawOutputFrame(canvas, target->width, target->height, fScene, timeMs, background, this->pictures(), &fx);
     });
 }
 
@@ -1336,12 +1334,10 @@ int EngineImpl::renderBuffer(AHardwareBuffer* buffer, double timeMs, uint32_t ba
     {
         SkCanvas* canvas = surface->getCanvas();
         SkAutoCanvasRestore restore(canvas, true);
-        canvas->clear(background);
-        canvas->scale((float)surface->width() / fScene.width, (float)surface->height() / fScene.height);
         const LayerEffects fx = this->layerEffects();
         const std::function<void()> flush = [this] { this->flushPartial(); };
         SetLayerBreak(&flush);
-        DrawScene(canvas, fScene, timeMs, this->pictures(), &fx);
+        DrawOutputFrame(canvas, surface->width(), surface->height(), fScene, timeMs, background, this->pictures(), &fx);
         SetLayerBreak(nullptr);
     }
     if (fGpuFailed) return -1000;
@@ -1482,9 +1478,8 @@ bool EngineImpl::still(double timeMs, int width, int height, std::vector<uint8_t
     if (fScene.width <= 0) return false;
     SetCameraView(true);
     return this->offscreen(width, height, false, [&](SkCanvas* canvas) {
-        canvas->scale((float)width / fScene.width, (float)height / fScene.height);
         const LayerEffects fx = this->layerEffects();
-        DrawScene(canvas, fScene, timeMs, this->pictures(), &fx);
+        DrawOutputFrame(canvas, width, height, fScene, timeMs, SK_ColorTRANSPARENT, this->pictures(), &fx);
     }, rgba);
 }
 
@@ -1493,10 +1488,9 @@ bool EngineImpl::previewStill(double timeMs, int width, int height, bool accurat
     const bool previousCamera = CameraViewOn();
     SetCameraView(camera);
     const bool made = this->offscreen(width, height, false, [&](SkCanvas* canvas) {
-        canvas->scale((float)width / fScene.width, (float)height / fScene.height);
         const LayerEffects fx = this->layerEffects();
         SetFastShutterBlur(!accurateBlur);
-        DrawScene(canvas, fScene, timeMs, this->pictures(), &fx);
+        DrawOutputFrame(canvas, width, height, fScene, timeMs, SK_ColorTRANSPARENT, this->pictures(), &fx);
         SetFastShutterBlur(false);
     }, rgba);
     SetFastShutterBlur(false);

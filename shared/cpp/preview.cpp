@@ -284,7 +284,14 @@ void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, 
         if (pixelArt) {
             buffer = canvas->makeSurface(canvas->imageInfo().makeWH(bufferW, bufferH));
         }
-        if (buffer) {
+        if (!pixelArt && !world && !editor && view.solo == 0 && scene.width > 0 && scene.height > 0) {
+            auto output = canvas->makeSurface(canvas->imageInfo().makeWH(scene.width, scene.height));
+            if (output) {
+                DrawOutputFrame(output->getCanvas(), scene.width, scene.height, scene, timeMs, SK_ColorTRANSPARENT, pictures, &fx);
+                canvas->drawImageRect(output->makeImageSnapshot(), SkRect::MakeXYWH(dx, dy, scene.width * scale, scene.height * scale),
+                                      SkSamplingOptions(SkFilterMode::kLinear));
+            }
+        } else if (buffer) {
             const float kx = (float)bufferW / width, ky = (float)bufferH / height;
             SkCanvas* small = buffer->getCanvas();
             small->clear(SK_ColorTRANSPARENT);

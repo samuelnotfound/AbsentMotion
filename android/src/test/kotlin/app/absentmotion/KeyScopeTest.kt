@@ -218,6 +218,16 @@ class KeyScopeTest {
         assertEquals(listOf(10, 20, 45), changed.keys(PropRef.Location.copy(component = 1)))
     }
 
+    @Test fun separateDepthScaleKeepsItsOwnKeysAndSurvivesXYEdits() {
+        val original = layer().withThreeD(true).withScaleDimensionsSeparated(true)!!.at(scene.frameTime(20), scene.fps)
+        val ref = PropRef.Scale.copy(component = 2)
+        val keyed = original.withKeyframeToggled(ref, "1").withTransform("scale", 1f, 1f, 2f)
+        val changed = keyed.withTransform("scale", 1.5f, 1.5f)
+        assertEquals(listOf(20), changed.keys(ref))
+        assertEquals(2f, changed.scale[2], 0.001f)
+        assertEquals(2, changed.withThreeD(false).scale.size)
+    }
+
     @Test fun incompatibleScaleAxesKeepTheirOwnEditableCurvesWithTheChainOn() {
         val scale = XmlNode("scale", children = listOf(
             kf(10, "1,1"),

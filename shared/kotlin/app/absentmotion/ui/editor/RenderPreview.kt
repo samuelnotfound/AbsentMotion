@@ -122,7 +122,7 @@ internal fun cacheMatches(state: EditorState, resources: Long): Boolean {
     val selectionCanUseCache = !hasSelection || state.playing && state.selected?.kind != "camera" && state.panel != EditorPanel.Crop
     return PreviewCache.phase == PreviewCache.Phase.Ready && !PreviewCache.paused &&
         PreviewCache.key?.matchesFrames(PreviewCache.keyOf(state, resources)) == true && state.soloMode == 0 && !state.pixelMode &&
-        state.editorCamera == null && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero && selectionCanUseCache && state.drawing == null && state.panel != EditorPanel.EditText
+        state.editorCamera == null && (state.cameraMode || state.scene.layers.none { it.kind == "camera" }) && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero && selectionCanUseCache && state.drawing == null && state.panel != EditorPanel.EditText
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -176,7 +176,7 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
     val player = PreviewCache.player
     if (!usable || player == null) return
     LaunchedEffect(player) {
-        snapshotFlow { state.frame to state.playing }.collect { (frame, playing) ->
+        snapshotFlow { Triple(state.frame, state.playing, PreviewCache.revision) }.collect { (frame, playing) ->
             if (PreviewCache.covers(frame)) {
                 if (playing) live.noteCached(frame)
                 player.want(frame, playing)

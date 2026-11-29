@@ -431,7 +431,7 @@ class EngineThread(private val background: Int, private val context: Context? = 
             if (v == null || outSize.width <= 0 || outSize.height <= 0) return
             val w = (outSize.width / outDivisor).coerceAtLeast(1)
             val h = (outSize.height / outDivisor).coerceAtLeast(1)
-            if (!syncVideo(mediaScene, v.timeMs, exact = false)) mediaScope.launch { delay(8); requestRender() }
+            if (!syncVideo(mediaScene, v.timeMs, exact = true)) return
             val native = engine()
             native.setCameraView(v.camera)
             native.setEditorCamera(v.editorCamera)

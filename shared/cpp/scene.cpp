@@ -695,6 +695,7 @@ bool ParseScene(const std::string& xml, Scene* scene, std::string* error) {
     next.totalTime = IntAttr(*root, "totalTime", 0);
     next.depthOrder = StrAttr(*root, "depthOrder") == "true";
     next.pieceOrder = StrAttr(*root, "depthSort") == "piece";
+    next.autoPieceOrder = !root->attr("depthSort");
     next.motionBlurAngle = std::clamp(IntAttr(*root, "motionBlurAngle", 180), 0, 360);
     const char* bg = root->attr("bgcolor");
     next.bgColor = bg && *bg == '#' ? (uint32_t)strtoul(bg + 1, nullptr, 16) : 0;
@@ -878,6 +879,16 @@ void DrawScene(SkCanvas* canvas, const Scene& scene, double timeMs, const MediaP
     SetLayerEffects(effects, &scene);
     DrawLayerList(canvas, scene, scene.layers, timeMs, pictures);
     SetLayerEffects(nullptr, nullptr);
+    canvas->restore();
+}
+
+void DrawOutputFrame(SkCanvas* canvas, int width, int height, const Scene& scene, double timeMs, uint32_t background,
+                     const MediaPictures& pictures, const LayerEffects* effects) {
+    canvas->clear(background);
+    if (scene.width <= 0 || scene.height <= 0) return;
+    canvas->save();
+    canvas->scale((float)width / scene.width, (float)height / scene.height);
+    DrawScene(canvas, scene, timeMs, pictures, effects);
     canvas->restore();
 }
 

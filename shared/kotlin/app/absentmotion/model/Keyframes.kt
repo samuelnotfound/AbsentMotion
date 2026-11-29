@@ -131,7 +131,7 @@ internal fun XmlNode.joinTransformAxes(ref: PropRef): XmlNode? {
 }
 
 internal fun PropRef.axisDefaults(): String = when (copy(component = null)) {
-    PropRef.Scale -> "1,1"
+    PropRef.Scale -> "1,1,1"
     else -> "0,0,0"
 }
 

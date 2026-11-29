@@ -420,11 +420,9 @@ JNIEXPORT jboolean JNICALL JNI(render)(JNIEnv* e, jobject, jlong h, jdouble time
     if (!surface) return false;
     const am::LayerEffects fx = d->effects();
     auto canvas = surface->getCanvas();
-    canvas->clear(SK_ColorTRANSPARENT);
-    canvas->scale((float)w / d->scene.width, (float)height / d->scene.height);
     am::SetCameraView(d->cameraView);
     am::SetFastShutterBlur(!d->accurateBlur);
-    am::DrawScene(canvas, d->scene, time, d->media(), &fx);
+    am::DrawOutputFrame(canvas, w, height, d->scene, time, SK_ColorTRANSPARENT, d->media(), &fx);
     am::SetFastShutterBlur(false);
     return surface->readPixels(info, e->GetDirectBufferAddress(buffer), (size_t)w * 4, 0, 0);
 }
@@ -464,9 +462,8 @@ JNIEXPORT jbyteArray JNICALL JNI(still)(JNIEnv* e, jobject, jlong h, jdouble tim
     am::SetCameraView(camera == JNI_TRUE);
     const am::LayerEffects fx = d->effects();
     const bool ok = d->offscreen(w, height, false, [&](SkCanvas* c) {
-        c->scale((float)w / d->scene.width, (float)height / d->scene.height);
         am::SetFastShutterBlur(accurate != JNI_TRUE);
-        am::DrawScene(c, d->scene, time, d->media(), &fx);
+        am::DrawOutputFrame(c, w, height, d->scene, time, SK_ColorTRANSPARENT, d->media(), &fx);
         am::SetFastShutterBlur(false);
     }, &rgba);
     am::SetCameraView(previousCamera);
@@ -478,8 +475,7 @@ JNIEXPORT jboolean JNICALL JNI(stillInto)(JNIEnv* e, jobject, jlong h, jdouble t
     am::SetCameraView(true);
     const am::LayerEffects fx = d->effects();
     const bool ok = d->offscreen(w, height, true, [&](SkCanvas* c) {
-        c->scale((float)w / d->scene.width, (float)height / d->scene.height);
-        am::DrawScene(c, d->scene, time, d->media(), &fx);
+        am::DrawOutputFrame(c, w, height, d->scene, time, SK_ColorTRANSPARENT, d->media(), &fx);
     }, &d->frameBytes);
     if (ok) e->SetByteArrayRegion(out, 0, (jsize)d->frameBytes.size(), (const jbyte*)d->frameBytes.data());
     return ok;
@@ -494,11 +490,9 @@ JNIEXPORT jint JNICALL JNI(exportFrame)(JNIEnv* e, jobject, jlong h, jdouble tim
     {
         SkCanvas* c = surface->getCanvas();
         SkAutoCanvasRestore restore(c, true);
-        c->clear(SK_ColorTRANSPARENT);
-        c->scale((float)w / d->scene.width, (float)height / d->scene.height);
         am::SetCameraView(true);
         const am::LayerEffects fx = d->effects();
-        am::DrawScene(c, d->scene, time, d->media(), &fx);
+        am::DrawOutputFrame(c, w, height, d->scene, time, SK_ColorTRANSPARENT, d->media(), &fx);
     }
     const bool had = d->exportPending != nullptr;
     const bool took = had && d->take(e, out);

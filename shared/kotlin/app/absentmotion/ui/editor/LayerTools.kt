@@ -504,10 +504,11 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
                 else -> requestedTransform == base.ref && requestedAxis != null
             }
             if (axisTarget) {
-                val axis = if (base.ref == PropRef.Scale || base.ref == PropRef.Location && !layer.uses3D)
+                val axis = if ((base.ref == PropRef.Scale || base.ref == PropRef.Location) && !layer.uses3D)
                     state.inlineTransformAxis.coerceIn(0, 1) else state.inlineTransformAxis
                 KeyTarget(base.ref.copy(component = axis), base.default.split(',').getOrElse(axis) { "0" })
-            } else base
+            } else if (base.ref == PropRef.Scale && !layer.uses3D) base.copy(default = "1.000000,1.000000")
+            else base
         }
         panel == EditorPanel.ColorFill && layer.fillType == "color" -> KeyTarget(PropRef.FillColor, formatColor(layer.fillColor))
         panel == EditorPanel.BorderShadow -> borderShadowTarget(layer)
@@ -649,7 +650,7 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
 internal val TransformTargets = listOf(
     KeyTarget(PropRef.Location, "0.000000,0.000000,0.000000"),
     KeyTarget(PropRef.Rotation, "0.000000"),
-    KeyTarget(PropRef.Scale, "1.000000,1.000000"),
+    KeyTarget(PropRef.Scale, "1.000000,1.000000,1.000000"),
     KeyTarget(PropRef.Tilt, "0.000000,0.000000"),
     KeyTarget(PropRef.Skew, "0.000000,0.000000"),
     KeyTarget(PropRef.Pivot, "0.000000,0.000000,0.000000"),

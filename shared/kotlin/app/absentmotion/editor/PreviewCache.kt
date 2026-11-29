@@ -44,7 +44,6 @@ private const val DISK_RESERVE = 1024 * MIB
 private const val CACHE_PREFIX = "preview-cache-"
 private const val MAX_SIDE = 1920
 private const val ESTIMATE_PER_MILLE = 150L
-private const val QUALITY = 85
 private const val AHEAD = 2
 private const val POOL = AHEAD + 3
 private const val TAG = "AMCache"
@@ -384,11 +383,10 @@ object PreviewCache {
         if (force || now - revisedNs > 100_000_000L) { revisedNs = now; revision++ }
     }
     fun runsFor(state: EditorState, onDisk: Boolean): List<IntRange> =
-        if (!paused && phase == Phase.Ready && key?.let { cacheBarShows(it, keyOf(state), catchingUp = false) } == true) {
+        if (!paused && phase == Phase.Ready && key?.matchesFrames(keyOf(state)) == true) {
             val area = state.scene.workArea
             store?.runs(onDisk).orEmpty().map { it.inside(area) }.filterNot { it.isEmpty() }
         } else emptyList()
-    var fit by mutableFloatStateOf(0f)
     var checkerCell by mutableFloatStateOf(25f)
     private var preparedCell = 0f
     private val cleanup = CoroutineScope(Dispatchers.IO)
@@ -423,14 +421,61 @@ object PreviewCache {
     }
 
     fun keyOf(state: EditorState, resources: Long = state.engine.mediaRevision.value) =
-        CacheKey(state.projectId, state.scene, state.settings.previewQuality.divisor, state.settings.androidEmoji, resources, state.settings.fullMotionBlur, state.groupPath, state.cameraMode)
+        CacheKey(state.projectId, state.scene, 1, state.settings.androidEmoji, resources, true, state.groupPath, state.cameraMode)
+
+    suspend fun captureScrubFrame(state: EditorState, context: Context, next: CacheKey, frame: Int) {
+        if (state.playing || state.previewChange != null || paused || phase == Phase.Rendering ||
+            state.editorCamera != null || !next.camera && next.scene.layers.any { it.kind == "camera" } ||
+            frame !in 0..next.scene.lastFrame || !next.matchesFrames(keyOf(state))) return
+        val width = next.scene.width
+        val height = next.scene.height
+        if (width <= 0 || height <= 0 || !heapRoom(width.toLong() * height * 12)) return
+        val size = width to height
+        val cell = checkerCell
+        val before = key
+        if (before != null && before.copy(scene = next.scene) == next && storeSize == size && preparedCell == cell) {
+            if (!before.matchesFrames(next)) {
+                val dirty = previewDirtyRanges(before.scene, next.scene)
+                store?.removeWhere { frame -> dirty.any { frame in it } }
+                player?.drop()
+                renderedArea = null
+                revise(force = true)
+            }
+        } else {
+            clear()
+            val manager = context.getSystemService(ActivityManager::class.java)
+            val memory = storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)
+            store = FrameStore(frame, memory)
+            storeSize = size
+            preparedCell = cell
+            player = store?.let { createPlayer(it, width, height) }
+        }
+        key = next
+        phase = Phase.Ready
+        val target = store ?: return
+        if (frame in target) return
+        fun accept() = target === store && !paused && phase == Phase.Ready && next.matchesFrames(keyOf(state))
+        val pixels = state.engine.capturePreviewFrame(next.scene, next.scene.frameStart(frame), width, height, true, next.camera,
+            accept = ::accept) ?: return
+        val encoded = try {
+            withContext(Dispatchers.Default) {
+                val encoder = Encoder(width, height)
+                try { encoder.encode(pixels, cell) } finally { encoder.bitmap.recycle() }
+            }
+        } catch (_: OutOfMemoryError) { return } ?: return
+        if (!accept()) return
+        while (!target.put(frame, encoded)) {
+            if (!target.evictFarther(state.frame, frame)) return
+        }
+        revise(force = true)
+    }
 
     fun render(state: EditorState, context: Context, scope: CoroutineScope) {
         if (phase == Phase.Rendering || state.editorCamera != null) return
         val app = context.applicationContext
         val scene = state.scene
-        val divisor = state.settings.previewQuality.divisor
-        val (width, height) = cacheFrameSize(scene.width, scene.height, fit, divisor)
+        val width = scene.width.coerceAtLeast(1)
+        val height = scene.height.coerceAtLeast(1)
         val manager = app.getSystemService(ActivityManager::class.java)
         val memory = storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)
         val folder = app.cacheDir
@@ -505,11 +550,11 @@ object PreviewCache {
         val bitmap: Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         private val out = ByteArrayOutputStream(width * height / 4)
 
-        fun encode(pixels: ByteArray, cell: Float, lossless: Boolean = false): ByteArray? {
+        fun encode(pixels: ByteArray, cell: Float): ByteArray? {
             flattenOnChecker(pixels, width, height, cell)
             bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
             out.reset()
-            return if (bitmap.compress(if (lossless) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, QUALITY, out)) out.toByteArray() else null
+            return if (bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) out.toByteArray() else null
         }
     }
 

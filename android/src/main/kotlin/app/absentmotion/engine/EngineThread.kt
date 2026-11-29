@@ -649,8 +649,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         try {
             applyPending()
             val v = view ?: return
-            val exact = mediaScene?.let { videos?.previewReady(it, v.timeMs, playing) } != false
-            if (!exact && mediaScene?.let { videos?.previewShown(it, v.timeMs, playing) } == false) return pauseWatch()
+            if (mediaScene?.let { videos?.previewReady(it, v.timeMs, playing) } == false) return pauseWatch()
             if (target != 0L) {
                 val native = engine()
                 if (watchPaused) {
@@ -668,7 +667,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     if (RenderStats.recording) RenderStats.add((System.nanoTime() - started) / 1e6, v.timeMs)
                     renders++
                     if (presentedTo.value !== surface) presentedTo.value = surface
-                    if (exact) renderedView.value = RenderedView(shownSerial, v.timeMs)
+                    renderedView.value = RenderedView(shownSerial, v.timeMs)
                 }
             }
         } catch (e: Exception) {

@@ -532,7 +532,50 @@ internal fun TransformSummary(state: EditorState, layer: Layer, modifier: Modifi
 }
 
 @Composable
+private fun SpatialSizeTab(state: EditorState, layer: Layer) {
+    val axis = state.inlineTransformAxis.coerceIn(0, 2)
+    val separated = layer.scaleDimensionsSeparated
+    val values = layer.scale
+    fun select(which: Int) { state.inlineTransformAxis = which }
+    fun change(which: Int, value: (Float) -> Float, key: Any? = null) {
+        state.editSelected(key) {
+            val before = it.scale
+            val amount = value(before[which]).coerceIn(-1000f, 1000f)
+            val factor = if (before[which] == 0f) null else amount / before[which]
+            val after = FloatArray(3) { i ->
+                if (i == which) amount else if (it.scaleLinked && factor != null) before[i] * factor else before[i]
+            }
+            it.withTransform("scale", *after)
+        }
+    }
+    fun type(which: Int) {
+        select(which)
+        state.keypad = KeypadRequest(listOf(KeypadField("XYZ"[which].toString(), values[which] * 100f, "%")), 0) {
+            change(which, { _ -> it[0] / 100f })
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            TransformRulers(state, { if (axis == it || layer.scaleLinked && !separated) Am.Accent else Am.OnDark },
+                { formatFixed(values[it] * 100f, 1) + "%" }, ::type, ::select,
+                { which, dx -> change(which, { current -> current + dx / 100f }, "size-axis-$which") },
+                { which -> change(which, { 1f }) }, activeAxis = axis.takeIf { separated },
+                keyed = { layer.onKeyframe(PropRef.Scale.copy(component = it)) })
+        }
+        Box(Modifier.align(Alignment.CenterHorizontally).size(26.dp).clip(PanelShape)
+            .clickable { state.editSelected { it.withScaleLinked(!it.scaleLinked) } }, contentAlignment = Alignment.Center) {
+            PanelIcon(if (layer.scaleLinked) PanelIcons.Link else PanelIcons.Unlink, Am.OnDark, size = 18.dp,
+                description = stringResource(R.string.a11y_keep_proportions))
+        }
+    }
+}
+
+@Composable
 private fun SizeTab(state: EditorState, layer: Layer) {
+    if (layer.uses3D) {
+        SpatialSizeTab(state, layer)
+        return
+    }
     val linked = layer.scaleLinked
     val (measured, box) = layerBox(state, layer)
     val upright = measured?.sides?.upright == true

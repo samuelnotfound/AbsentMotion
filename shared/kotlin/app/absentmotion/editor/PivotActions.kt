@@ -57,7 +57,7 @@ private class Stance(val rot: Double, val sx: Double, val sy: Double, val depthS
     fun undo(v: DoubleArray): DoubleArray? {
         if (sx == 0.0 || sy == 0.0) return null
         val back = DoubleArray(3) { i -> turned[i] * v[0] + turned[3 + i] * v[1] + turned[6 + i] * v[2] }
-        return doubleArrayOf(back[0] / sx, back[1] / sy, back[2])
+        return doubleArrayOf(back[0] / sx, back[1] / sy, if (depthScale != 0.0) back[2] / depthScale else 0.0)
     }
 }
 
@@ -166,7 +166,7 @@ private fun Scene.stance(layer: Layer, ms: Double, depth: Int = 0, flat: Boolean
     val own = if (!flatten && layer.uses3D && (tilt[0] != 0f || tilt[1] != 0f)) mul(turn(1, -tilt[1].toDouble()), turn(0, -tilt[0].toDouble())) else null
     val sx = s[0] * pulse
     val sy = s[1] * pulse
-    val depthScale = layer.nullDepthScale(sx, sy)
+    val depthScale = if (flatten) layer.nullDepthScale(sx, sy) else s.getOrElse(2) { layer.nullDepthScale(sx, sy).toFloat() }.toDouble()
     val parent = chain(layer).getOrNull(1)?.takeIf { depth < 16 }?.let { stance(it, ms, depth + 1, flatten) }
         ?: return Stance(rot, sx, sy, depthScale, own, null)
     val tilted = parent.tilt?.let { mul(mul(mul(turn(2, -rot), it), turn(2, rot)), own ?: IDENTITY) } ?: own
@@ -178,7 +178,7 @@ private fun Stance.mapped(layer: Layer, dx: Float, dy: Float, dz: Float): Double
     val skew = if (layer.kind == "model") floatArrayOf(0f, 0f) else layer.transform("skew", 0f, 0f)
     val x = dx * sx
     val y = dy * sy
-    val z = if (layer.kind == "model") dz * kotlin.math.sqrt(abs(sx * sy)) else dz.toDouble()
+    val z = dz * depthScale
     return apply(turned, doubleArrayOf(x + tan(skew[0].toDouble()) * y, tan(skew[1].toDouble()) * x + y, z))
 }
 

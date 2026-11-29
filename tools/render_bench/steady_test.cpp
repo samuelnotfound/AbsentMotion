@@ -79,6 +79,10 @@ int main() {
     Expect(facePose.location.fX == 70 && facePose.location.fY == 80 && facePose.z == 40 && facePose.scale.fX == 0.5f,
            "scaling a null scales both the faces and depth offsets of its rig");
     Expect(am::EffectivePlacement(rig, detail, 0).z == 50, "null depth scale carries through spatial descendants");
+    auto scaledRig = rig;
+    scaledRig.front().force3d = true;
+    scaledRig.front().scale.value = {0.5f, 0.5f, 0.75f};
+    Expect(am::EffectivePlacement(scaledRig, detail, 0).z == 75, "explicit Z scale replaces inherited planar scale");
     face.force3d = false;
     Expect(am::EffectivePlacement(rig, face, 0).z == 0, "null depth scale leaves flat descendants flat");
     input[0].location.value[2] = 300;

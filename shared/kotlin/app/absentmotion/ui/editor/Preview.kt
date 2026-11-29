@@ -124,9 +124,11 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
+import app.absentmotion.platform.LocalContext
 import app.absentmotion.ui.HoldName
 
 internal val EditorState.livePanel get() = if (showsLayerInspector) panel else EditorPanel.Tools
@@ -159,7 +161,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val viewZoom = if (fixedView) 1f else state.canvasZoom
     val viewPan = if (fixedView) Offset.Zero else state.canvasPan
     val (scale, dx, dy) = previewFrame(size.width.toFloat(), size.height.toFloat(), with(LocalDensity.current) { reserveEnd.toPx() }, scene.width.toFloat(), scene.height.toFloat(), viewZoom, viewPan)
-    val divisor = state.settings.previewQuality.divisor
+    val divisor = if (state.pixelMode) state.settings.previewQuality.divisor else 1
     val quality = 1f / divisor
     val selection = if (MultiSelect.active) MultiSelect.rootIds.toList() else listOfNotNull(state.selectedId)
     val refPx = if (LocalWide.current) LocalDensity.current.density * PhoneWidth.value / 1080f else 0f
@@ -178,31 +180,33 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
         else -> 8
     }
     val shownId = state.selectedId?.takeIf { handles != HIDDEN && !editingText } ?: 0
-    var blurSettled by remember { mutableStateOf(false) }
-    val blurred = remember(state.scene) { state.scene.node.hasMotionBlur() }
-    LaunchedEffect(state.scene, blurred) {
-        snapshotFlow { state.timeMs to state.playing }.collectLatest { (_, playing) ->
-            blurSettled = false
-            if (!playing && blurred) { kotlinx.coroutines.delay(300); blurSettled = true }
-        }
-    }
     val editorCamera = state.editorCamera.takeUnless { fixedView }
     val baseView = if (size.width > 0) PreviewView(
         0, scale * quality, dx * quality, dy * quality, shownId, handles,
         pixels = state.pixelMode, divisor = divisor, gridSpacing = if (state.gridMode) state.gridSpacing.toFloat() else 0f,
         solo = state.soloMode, soloIds = selection, camera = state.cameraMode, guides = state.snapGuides, refPx = refPx * quality,
-        accurateBlur = state.settings.fullMotionBlur || blurSettled, editorCamera = editorCamera,
+        accurateBlur = true, editorCamera = editorCamera,
     ) else null
     val cacheMatch by remember(state, mediaRevision) { derivedStateOf { cacheMatches(state, mediaRevision) } }
-    val cacheUsable = cacheMatch && app.absentmotion.editor.cacheFrameSize(scene.width, scene.height, scale, divisor).first <= (PreviewCache.player?.width ?: 0) * 1.25f
+    val cacheUsable = cacheMatch && scene.width == PreviewCache.player?.width && scene.height == PreviewCache.player?.height
     val usable = rememberUpdatedState(cacheUsable)
     val cachedPlaying = remember(state) { derivedStateOf { usable.value && state.playing && PreviewCache.covers(state.frame) } }
     val live = remember { LiveHandoff() }
+    val exactFrame by state.engine.rendered.collectAsState()
+    val context = LocalContext.current
     SideEffect {
-        PreviewCache.fit = scale / viewZoom
-        PreviewCache.checkerCell = 25f * (if (refPx > 0f) refPx * quality else size.width * quality / 1080f)
+        PreviewCache.checkerCell = 25f * (if (refPx > 0f) refPx else size.width / 1080f) / (scale / viewZoom).coerceAtLeast(0.001f)
     }
-    LaunchedEffect(baseView) {
+    LaunchedEffect(state, context) {
+        snapshotFlow {
+            val ready = exactFrame
+            if (!state.playing && ready.timeMs == state.timeMs && state.previewChange == null)
+                PreviewCache.keyOf(state) to state.frame else null
+        }.conflate().collect { request ->
+            request?.let { (key, frame) -> PreviewCache.captureScrubFrame(state, context, key, frame) }
+        }
+    }
+    LaunchedEffect(baseView, scene.node, state.previewChange) {
         if (baseView != null) {
             snapshotFlow { Triple(state.timeMs, state.frame, cachedPlaying.value) }.collect { (timeMs, frame, cached) ->
                 if (cached) live.onCached(frame) else live.onLive(state.engine.setView(baseView.copy(timeMs = timeMs).also { state.previewView = it }))
@@ -345,6 +349,8 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     }
     Box(modifier.background(Am.PreviewBg).onSizeChanged { size = it }.onGloballyPositioned { origin = it.positionInRoot() }.then(wheelView).then(middlePan).then(touchWatch)) {
         app.absentmotion.platform.SceneSurface(state.engine, divisor, size, Modifier.fillMaxSize(), stillKey = state) { state.previewSurface = it }
+        if (exactFrame.timeMs != state.timeMs || exactFrame.serial < live.requested)
+            Box(Modifier.matchParentSize().background(Am.PreviewBg))
         CachedFrame(state, cacheUsable, live, dx, dy, scene.width * scale, scene.height * scale)
         if (state.cameraMode && state.scene.depthOrder && state.settings.rotate3d && state.selected?.kind == "camera") {
             Text(
@@ -421,7 +427,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                     val scaleControl = if (gizmoProperty == PropRef.Scale) gizmoLayer?.let { layer ->
                         pivotProjection?.let {
                             val axes = PivotDrag(it, layer.pivot, null, currentScale, currentOffset, true, density)
-                            axes.hit(down.position)?.takeIf { it in 0..1 }?.let { axis -> Triple(layer, axes, axis) }
+                            axes.hit(down.position)?.let { axis -> Triple(layer, axes, axis) }
                         }
                     } else null
                     val rotate = state.rotateInLayerSpace
@@ -516,14 +522,14 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
                         } else if (moved && scaleControl != null) {
                             val (layer, scaleAxes, scaleAxis) = scaleControl
                             if (fingers == 1) {
-                                val axis = scaleAxes.axisDirection(scaleAxis) ?: continue
+                                val axis = scaleAxes.axisDirection(scaleAxis) ?: if (scaleAxis == 2) Offset(0f, -1f) else continue
                                 val travel = position - down.position
                                 val distance = travel.x * axis.x + travel.y * axis.y
                                 val factor = (1f + distance / 36.dp.toPx()).coerceIn(0.01f, 100f)
                                 val before = layer.scale
-                                val x = if (layer.scaleLinked || scaleAxis == 0) grownScale(before[0], factor) else before[0]
-                                val y = if (layer.scaleLinked || scaleAxis == 1) grownScale(before[1], factor) else before[1]
-                                state.editSelected(TRANSFORM_GIZMO) { it.withTransform("scale", x, y) }
+                                val after = FloatArray(3) { if (layer.scaleLinked || scaleAxis == it) grownScale(before[it], factor) else before[it] }
+                                state.inlineTransformAxis = scaleAxis
+                                state.editSelected(TRANSFORM_GIZMO) { it.withTransform("scale", *after) }
                             }
                             event.changes.forEach { it.consume() }
                         } else if (moved && pivotGrab != null) {
@@ -1009,8 +1015,3 @@ private fun LayerPointsOverlay(points: LayerPoints, world: FloatArray, scale: Fl
         }
     }
 }
-
-private fun app.absentmotion.model.XmlNode.hasMotionBlur(): Boolean =
-    this["motionBlur"] == "true" ||
-        (name == "effect" && this["hidden"] != "true" && (this["id"] == "absent.motionblur" || this["id"] == "absent.shutterblur")) ||
-        children.any { it.hasMotionBlur() }

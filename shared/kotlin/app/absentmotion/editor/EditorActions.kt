@@ -253,7 +253,7 @@ internal fun EditorState.separateTransformDimensions(ref: PropRef) {
     editSelected { updated }
     val current = inlineProperty?.copy(component = null)
     if (current != ref && !(ref == PropRef.RotationXYZ && current in setOf(PropRef.Rotation, PropRef.Tilt))) return
-    val axis = inlineTransformAxis.coerceIn(0, if (ref != PropRef.Scale && layer.uses3D) 2 else 1)
+    val axis = inlineTransformAxis.coerceIn(0, if (layer.uses3D) 2 else 1)
     inlineProperty = if (ref != PropRef.RotationXYZ) ref.copy(component = axis)
         else if (axis == 2) PropRef.Rotation else PropRef.Tilt.copy(component = axis)
 }
@@ -273,7 +273,7 @@ internal fun Scene.resetTransform(layer: Layer, timeMs: Int, tabs: List<Int>): L
         when (tab) {
             0 -> centred(l, timeMs).let { moved -> moved.resetValue(PropRef.Location, formatFloats(moved.location)) }
             1 -> l.resetValue(PropRef.Rotation, formatFloats(floatArrayOf(0f)))
-            2 -> if (l.kind == "camera") l.resetValue(CameraFov, formatFloats(floatArrayOf(60f))) else l.resetValue(PropRef.Scale, formatFloats(floatArrayOf(1f, 1f)))
+            2 -> if (l.kind == "camera") l.resetValue(CameraFov, formatFloats(floatArrayOf(60f))) else l.resetValue(PropRef.Scale, formatFloats(if (l.uses3D) floatArrayOf(1f, 1f, 1f) else floatArrayOf(1f, 1f)))
             3 -> l.resetValue(PropRef.Tilt, formatFloats(floatArrayOf(0f, 0f)))
             4 -> l.resetValue(PropRef.Skew, formatFloats(floatArrayOf(0f, 0f)))
             else -> if (l.kind == "camera" || l.element(PropRef.Pivot) == null) l else l.resetValue(PropRef.Pivot, formatFloats(floatArrayOf(0f, 0f, 0f)))

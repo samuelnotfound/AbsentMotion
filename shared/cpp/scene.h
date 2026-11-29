@@ -318,7 +318,7 @@ void RepeatCopies(const Layer& layer, double timeMs, const RepeatSpace& space, s
 
 struct Scene {
     int width = 0, height = 0, fps = 30, totalTime = 0;
-    bool depthOrder = false, pieceOrder = false;
+    bool depthOrder = false, pieceOrder = false, autoPieceOrder = true;
     int motionBlurAngle = 180;
     uint32_t bgColor = 0;
     std::vector<Layer> layers;
@@ -408,6 +408,8 @@ struct LayerEffects {
 };
 void DrawScene(SkCanvas* canvas, const Scene& scene, double timeMs, const MediaPictures& pictures,
                const LayerEffects* effects = nullptr);
+void DrawOutputFrame(SkCanvas* canvas, int width, int height, const Scene& scene, double timeMs, uint32_t background,
+                     const MediaPictures& pictures, const LayerEffects* effects);
 void SetLayerEffects(const LayerEffects* effects, const Scene* scene, bool world = false);
 int ProjectFps();
 SkSize ProjectSize();
