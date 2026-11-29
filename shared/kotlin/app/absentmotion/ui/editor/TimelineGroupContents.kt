@@ -159,7 +159,7 @@ internal fun TimelineGroupContents(
             val openLayer: (() -> Unit)? = if (row.editable && !state.lookOnly) { { onOpen(row, null) } } else null
             val layerTap = if (openLayer == null) Modifier else Modifier.inlineTap(openLayer)
             Box(Modifier.fillMaxWidth().height(GroupRowHeight).background(if (selected || checked) Am.Field else TimelinePanelColor)) {
-                GroupMemberClip(row, sidebarWidth, xAt, keyXAt, openLayer, drawClip, Modifier.matchParentSize(), selected, scope, state.sampleMs, selection, framed, indent)
+                GroupMemberClip(row, sidebarWidth, xAt, keyXAt, openLayer, drawClip, Modifier.matchParentSize(), selected, scope, state.sampleMs, selection, framed)
                 Row(Modifier.width(sidebarWidth).fillMaxHeight().padding(start = indent, top = 2.dp, bottom = 2.dp)
                     .clip(RoundedCornerShape(50)).background(if (framed) SelectedTape else Am.Button).padding(start = GroupSidebarStart, end = GroupSidebarEnd),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -240,7 +240,7 @@ internal fun TimelineGroupContents(
 private fun GroupMemberClip(
     row: TimelineGroupRow, sidebarWidth: Dp, xAt: (Double) -> Float, keyXAt: (Double) -> Float, onOpen: (() -> Unit)?,
     drawClip: DrawScope.(Layer, Path, Float, Float) -> Unit, modifier: Modifier,
-    selected: Boolean, scope: KeyScope?, timeMs: Int, selection: InlineKeySelection, framed: Boolean, indent: Dp,
+    selected: Boolean, scope: KeyScope?, timeMs: Int, selection: InlineKeySelection, framed: Boolean,
 ) {
     val range = row.visibleRange()
     if (range.isEmpty()) return
@@ -265,7 +265,7 @@ private fun GroupMemberClip(
                 val visibleRight = minOf(right, size.width)
                 if (visibleLeft >= visibleRight) return@Canvas
                 drawClip(layer, outline, left, right)
-                if (framed) drawSelectedTape(indent.toPx(), 0f, maxOf(right, sidebarWidth.roundToPx().toFloat()), size.height)
+                if (framed) drawSelectedTape(maxOf(left, sidebarWidth.roundToPx().toFloat()), right, 2.5.dp.toPx(), size.height - 2.5.dp.toPx())
                 val current = row.owner.frameAt(row.localTime(timeMs))
                 clipRect(left = visibleLeft, right = visibleRight) {
                     for ((frames, strong) in listOf(faint to false, active to true)) for (frame in frames) {

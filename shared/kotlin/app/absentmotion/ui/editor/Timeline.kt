@@ -2906,7 +2906,7 @@ private fun DrawScope.drawRow(
         }
         drawHeader(top, eye, lock, layer.labelColour, layer.id in MultiSelect.rootIds, layer.node["clippingMask"] == "true", headerWidth, controls, chosen, layer.locked || layer.timingLocked)
     }
-    if (chosen) drawSelectedTape(0f, top, maxOf(headerWidth, right), RowHeight.toPx())
+    if (chosen && !deskLayout) drawSelectedTape(maxOf(left, headerWidth), right, barTop, barBottom)
     if (usable == false) drawRect(Am.TimelineBg, Offset(0f, top), Size(size.width, RowHeight.toPx()), alpha = 0.7f)
     else if (usable == true && right > left) drawRoundRect(Am.Accent, Offset(left + 1.dp.toPx(), barTop + 1.dp.toPx()), Size(right - left - 2.dp.toPx(), barBottom - barTop - 2.dp.toPx()), CornerRadius(BarRadius.toPx()), style = Stroke(2.dp.toPx()))
 }
@@ -2924,16 +2924,14 @@ private fun DrawScope.drawGroupClip(
     drawLabel(layer.shownName(), measurer, left, right, top, bottom, if (layer.kind == "audio") styles.audioLabel else styles.label)
 }
 
-internal fun DrawScope.drawSelectedTape(left: Float, top: Float, right: Float, height: Float) {
-    val stroke = height / 16f
-    val inset = stroke / 2
-    val width = minOf(right, size.width) - left - stroke
-    if (width <= 0f) return
-    val radius = CornerRadius(height / 2)
-    val far = CornerRadius(4.dp.toPx())
-    val rect = Rect(left + inset, top + inset, left + inset + width, top + height - inset)
-    val frame = Path().apply { addRoundRect(RoundRect(rect, topLeft = radius, bottomLeft = radius, topRight = far, bottomRight = far)) }
-    drawPath(frame, SelectedTape, style = Stroke(stroke))
+internal fun DrawScope.drawSelectedTape(left: Float, right: Float, top: Float, bottom: Float) {
+    val stroke = RowHeight.toPx() / 16f
+    val inset = stroke / 2f
+    val from = maxOf(left, 0f)
+    val to = minOf(right, size.width)
+    if (to - from <= stroke || bottom - top <= stroke) return
+    drawRoundRect(SelectedTape, Offset(from + inset, top + inset), Size(to - from - stroke, bottom - top - stroke),
+        CornerRadius(BarRadius.toPx()), style = Stroke(stroke))
 }
 
 private fun DrawScope.drawDeskClipFrame(left: Float, right: Float, top: Float, bottom: Float, headerWidth: Float, chosen: Boolean, hovered: Boolean, limit: Boolean?) {

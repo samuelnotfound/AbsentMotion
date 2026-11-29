@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -194,12 +195,12 @@ private fun InlinePositionKeys(
             val x = xOf(frame)
             if (x !in 0f..size.width) continue
             val selected = InlineKey(layer.id, track.ref, frame, groups) in selection.keys
-            drawTimelineKeyAt(diamond, x, y, active, selected, frame == currentFrame)
+            drawTimelineKeyAt(diamond, x, y, active, selected, frame == currentFrame, filled = true)
         }
     }
 }
 
-internal fun DrawScope.drawTimelineKeyAt(diamond: Path, x: Float, y: Float, active: Boolean, selected: Boolean, current: Boolean) {
+internal fun DrawScope.drawTimelineKeyAt(diamond: Path, x: Float, y: Float, active: Boolean, selected: Boolean, current: Boolean, filled: Boolean = false) {
     val halfWidth = 4.5.dp.toPx()
     val halfHeight = 7.dp.toPx()
     diamond.rewind()
@@ -211,8 +212,8 @@ internal fun DrawScope.drawTimelineKeyAt(diamond: Path, x: Float, y: Float, acti
     if (active) {
         val border = if (selected) Am.Cool else if (current) Am.Accent else TimelinePanelColor
         drawPath(diamond, border, style = Stroke((if (selected || current) 3.5.dp else 2.dp).toPx(), join = StrokeJoin.Round))
-        drawPath(diamond, Am.OnDark)
-    } else {
-        drawPath(diamond, Am.OnDark.copy(alpha = 0.67f), style = Stroke(1.dp.toPx(), join = StrokeJoin.Round))
     }
+    if (filled) drawPath(diamond, Color.White)
+    else drawPath(diamond, Am.OnDark.copy(alpha = if (active) 1f else 0.67f),
+        style = Stroke(1.dp.toPx(), join = StrokeJoin.Round))
 }
