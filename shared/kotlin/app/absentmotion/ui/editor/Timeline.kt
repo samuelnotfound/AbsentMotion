@@ -257,7 +257,7 @@ private val ProxyLineHeight = 2.dp
 private val ProxyLineInset = 1.dp
 
 private val GripZone = 30.dp
-private val GripGap = 1.8.dp
+private val GripWidth = 26.4.dp
 
 private val HandleInset = 9.dp
 private val HandleZone = 22.dp
@@ -817,7 +817,7 @@ internal class TimeScale(val nowFrame: Int, val originX: Float, val frameWidth: 
     val pxPerMs = frameWidth * fps / 1000f
     val nowMs get() = TimelineMath.frameTimeMs(nowFrame, fps)
     fun frameX(frame: Int) = originX + (frame - nowFrame) * frameWidth
-    fun keyX(frame: Int) = frameX(frame + 1)
+    fun keyX(frame: Int) = frameX(frame)
     private fun framePosition(x: Float) = nowFrame + (x - originX).toDouble() / frameWidth
     fun frameAt(x: Float) = framePosition(x).roundToInt()
     fun patternStart(x: Float, period: Int) = frameX(floor(framePosition(x) / period).toInt() * period)
@@ -1162,7 +1162,7 @@ private class TimelineView(val state: EditorState, private val density: Density,
         keyMoveRow = row
         keyMoveFrame = key.frame
         val time = timeScale()
-        keyMoveHostFrame = time.frameAt(at - time.frameWidth)
+        keyMoveHostFrame = time.frameAt(at)
         keyMoveOffset = from.x - at
         keyMoveDelta = null
     }
@@ -1172,7 +1172,7 @@ private class TimelineView(val state: EditorState, private val density: Density,
         val row = keyMoveRow
         val x = at.x - keyMoveOffset
         val time = timeScale()
-        val hostFrame = time.frameAt(x - time.frameWidth)
+        val hostFrame = time.frameAt(x)
         val frame = if (row == null) hostFrame else {
             val from = row.localTime(state.scene.frameStart(keyMoveHostFrame))
             val to = row.localTime(state.scene.frameStart(hostFrame))
@@ -1292,7 +1292,7 @@ private class TimelineView(val state: EditorState, private val density: Density,
         val frameWidth = dpPerSecond * scale / fps
         val left = if (deskLayout) headerWidth.coerceAtMost(size.width.toFloat()) else 0f
         val origin = (left + size.width) / 2f
-        val frame = state.playheadFrame.coerceIn(0, state.scene.lastFrame.coerceAtLeast(0))
+        val frame = state.playheadFrame.coerceIn(0, state.scene.lastFrame.coerceAtLeast(0) + 1)
         return TimeScale(frame, origin, frameWidth, fps)
     }
 
@@ -2896,9 +2896,14 @@ private fun DrawScope.drawRow(
     val labelStyle = if (mediaLabel || missing) styles.mediaLabel else if (layer.kind == "audio") styles.audioLabel else styles.label
     val labelLeft = if (deskLayout) max(left, headerWidth) else left
     drawLabel(layer.shownName(), measurer, if (missing && right > left) drawMissingBar(outline, left, right, barTop, barBottom, labelLeft) else labelLeft, right, barTop, barBottom, labelStyle, mediaLabel)
-    drawKeyframes(faintFrames, time, maxOf(left, headerWidth), right, centre, outline, false, emptySet(), playhead)
-    drawKeyframes(keyFrames, time, maxOf(left, headerWidth), right, centre, outline, activeKeys, selectedKeys, playhead)
+    fun DrawScope.keys() {
+        clipRect(left = headerWidth) {
+            drawKeyframes(faintFrames, time, left, right, centre, outline, false, emptySet(), playhead)
+            drawKeyframes(keyFrames, time, left, right, centre, outline, activeKeys, selectedKeys, playhead)
+        }
+    }
     if (deskLayout) {
+        keys()
         drawDeskClipFrame(left, right, barTop, barBottom, headerWidth, chosen, hovered, limit)
         drawDeskHeader(layer, chosen, hovered, top, headerWidth, eye, lock, measurer, styles, layer.node["clippingMask"] == "true", controls)
     } else {
@@ -2908,6 +2913,7 @@ private fun DrawScope.drawRow(
         } else {
             drawGrabLines(Offset(size.width - HandleInset.toPx(), centre))
         }
+        keys()
         drawHeader(top, eye, lock, layer.labelColour, layer.id in MultiSelect.rootIds, layer.node["clippingMask"] == "true", headerWidth, controls, chosen, layer.locked || layer.timingLocked)
     }
     if (chosen && !deskLayout) drawSelectedTape(maxOf(left, headerWidth), right, barTop, barBottom)
@@ -3051,13 +3057,13 @@ internal fun DrawScope.drawFrameCells(time: TimeScale, from: Float, to: Float, t
 
 internal fun DrawScope.drawCurrentCell(time: TimeScale, from: Float, to: Float, top: Float, bottom: Float, base: Color) {
     val left = max(from, time.originX)
-    val right = min(to, time.keyX(time.nowFrame))
+    val right = min(to, time.frameX(time.nowFrame + 1))
     if (right > left) drawRect(Color.White.copy(alpha = 0.45f).compositeOver(base), Offset(left, top), Size(right - left, bottom - top))
 }
 
 private fun DrawScope.drawKeyframes(frames: List<Int>, time: TimeScale, left: Float, right: Float, centre: Float, outline: Path, active: Boolean, selected: Set<Int>, playhead: Int) {
     if (frames.isEmpty() || right <= left || right <= 0f || left >= size.width) return
-    clipRect(left = max(left, 0f), right = min(right + 5.dp.toPx(), size.width)) {
+    clipRect(left = max(left - 5.dp.toPx(), 0f), right = min(right + 5.dp.toPx(), size.width)) {
         for (frame in frames) {
             val x = time.keyX(frame)
             if (x !in left..right || x !in -5.dp.toPx()..size.width + 5.dp.toPx()) continue
@@ -3087,12 +3093,14 @@ private fun DrawScope.drawLabel(label: String, measurer: TextMeasurer, left: Flo
 }
 
 private fun DrawScope.drawGrip(outline: Path, edge: Float, top: Float, bottom: Float, start: Boolean, appear: Float = 1f, limit: Boolean = false, chosen: Boolean = false) {
-    val width = (GripZone - GripGap * 2).toPx()
-    val left = if (start) edge - GripGap.toPx() - width else edge + GripGap.toPx()
-    if (left > size.width || left + width < 0) return
+    val width = GripWidth.toPx()
+    val join = 1.dp.toPx()
+    val left = if (start) edge - width else edge - join
+    val right = if (start) edge + join else edge + width
+    if (left > size.width || right < 0) return
     val far = CornerRadius((bottom - top) / 2)
-    val near = CornerRadius(1.dp.toPx())
-    val rect = Rect(left, top, left + width, bottom)
+    val near = CornerRadius.Zero
+    val rect = Rect(left, top, right, bottom)
     outline.rewind()
     outline.addRoundRect(
         if (start) RoundRect(rect, topLeft = far, bottomLeft = far, topRight = near, bottomRight = near)

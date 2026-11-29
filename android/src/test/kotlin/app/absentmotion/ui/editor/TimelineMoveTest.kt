@@ -35,7 +35,7 @@ class TimelineMoveTest {
         assertEquals(100, TimelineMath.scrubFrame(TimelineMath.scrubPosition(60.0, -1000f, 10f), 60, 100))
     }
 
-    @Test fun aStoredFrameStartLandsOnItsTickAndTheKeyLandsInTheCell() {
+    @Test fun aStoredFrameStartAndItsKeyframeLandOnTheSameTick() {
         val timeline = TimeScale(481, 400f, 7.25f, 60)
         val scene = Scene.create("t", 1080, 1080, 60, 0)
         assertEquals(400f, timeline.frameX(481), 0f)
@@ -43,7 +43,7 @@ class TimelineMoveTest {
         for (frame in 478..484) {
             assertEquals(timeline.frameX(frame), timeline.x(scene.frameStart(frame).toFloat()), 0f)
             assertEquals(frame, timeline.frameAt(timeline.frameX(frame)))
-            assertEquals(timeline.frameX(frame + 1), timeline.keyX(frame), 0f)
+            assertEquals(timeline.frameX(frame), timeline.keyX(frame), 0f)
         }
         assertEquals(timeline.frameX(480), timeline.patternStart(399f, 10), 0f)
     }

@@ -213,7 +213,7 @@ internal fun DrawScope.drawTimelineKeyAt(diamond: Path, x: Float, y: Float, acti
         val border = if (selected) Am.Cool else if (current) Am.Accent else TimelinePanelColor
         drawPath(diamond, border, style = Stroke((if (selected || current) 3.5.dp else 2.dp).toPx(), join = StrokeJoin.Round))
     }
-    if (filled) drawPath(diamond, Color.White)
+    if (filled || active) drawPath(diamond, Color.White)
     else drawPath(diamond, Am.OnDark.copy(alpha = if (active) 1f else 0.67f),
         style = Stroke(1.dp.toPx(), join = StrokeJoin.Round))
 }
