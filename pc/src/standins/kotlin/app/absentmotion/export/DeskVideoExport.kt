@@ -121,8 +121,15 @@ internal object DeskEncoders {
         MediaEngine.current.encoderWorks(name, s, width, height)
     }
 
-    fun videoArgs(name: String, s: ExportSettings, width: Int, height: Int): List<String> {
-        val bitrate = videoBitrate(width, height, s)
+    fun rateArgs(name: String, bitrate: Int, exact: Boolean): List<String> = when {
+        name.endsWith("_videotoolbox") -> listOf("-maxrate", "${bitrate.toLong() * 10 / 7}", "-bufsize", "${bitrate.toLong() * 2}")
+        name == "libvpx-vp9" || exact && name in setOf("libx264", "libx265") -> listOf("-minrate", "$bitrate", "-maxrate", "$bitrate", "-bufsize", "$bitrate")
+        name == "libx264" -> listOf("-maxrate", "$bitrate", "-bufsize", "${bitrate.toLong() * 2}")
+        name.endsWith("_amf") -> listOf("-rc", "vbr_latency")
+        else -> emptyList()
+    }
+
+    fun videoArgs(name: String, s: ExportSettings, width: Int, height: Int, bitrate: Int = videoBitrate(width, height, s)): List<String> {
         val tuned = when {
             name.endsWith("_videotoolbox") -> listOf("-realtime", "0") + if (s.codec == Codec.H264) listOf("-profile:v", "high") else emptyList()
             name == "libx264" -> listOf("-preset", "veryfast", "-profile:v", "high")
@@ -133,7 +140,7 @@ internal object DeskEncoders {
             name.endsWith("_nvenc") -> listOf("-preset", "p4")
             else -> emptyList()
         }
-        return listOf("-c:v", name) + tuned + listOf("-b:v", "$bitrate", "-g", "${s.fps}") + (if (vaapi(name)) emptyList() else listOf("-pix_fmt", "yuv420p")) +
+        return listOf("-c:v", name) + tuned + listOf("-b:v", "$bitrate") + rateArgs(name, bitrate, s.bitrate > 0) + listOf("-g", "${s.fps}") + (if (vaapi(name)) emptyList() else listOf("-pix_fmt", "yuv420p")) +
             listOf("-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv")
     }
 
@@ -179,16 +186,21 @@ internal class Ffmpeg(args: List<String>, private val log: File) : MediaSink() {
 }
 
 internal fun copyInto(file: File, out: FileDescriptor) {
-    FileInputStream(file).channel.use { input ->
-        val target = FileOutputStream(out).channel
-        var done = 0L
-        val size = input.size()
-        while (done < size) {
-            val moved = input.transferTo(done, size - done, target)
-            if (moved <= 0L) throw java.io.IOException("copy stalled")
-            done += moved
+    val size = file.length()
+    try {
+        FileInputStream(file).channel.use { input ->
+            val target = FileOutputStream(out).channel
+            var done = 0L
+            while (done < size) {
+                val moved = input.transferTo(done, size - done, target)
+                if (moved <= 0L) throw java.io.IOException("copy stalled")
+                done += moved
+            }
+            target.force(false)
         }
-        target.force(false)
+    } catch (e: java.io.IOException) {
+        if (isStorageFailure(e)) throw StorageFullException(cause = e, fileBytes = size)
+        throw e
     }
 }
 
@@ -197,8 +209,8 @@ internal suspend fun <T> beating(progress: (Float) -> Unit, at: Float, everyMs: 
     try { work() } finally { beat.cancel() }
 }
 
-internal fun ensureRoomFor(temp: File) {
-    if (freeSpace() < temp.length() + MinFreeBytes) throw StorageFullException()
+internal fun tempExportSpace(temp: File): ExportSpace = temp.absoluteFile.parentFile.let {
+    exportSpaceAt(it, app.absentmotion.platform.homeShort(it.path))
 }
 
 internal fun exportTemp(ext: String): File =
@@ -206,8 +218,8 @@ internal fun exportTemp(ext: String): File =
 
 internal suspend fun writePcm(mix: AudioMix, totalUs: Long, rate: Int, file: File, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
     val totalFrames = totalUs * rate / 1_000_000
-    val free = ExportDebug.fakeFreeBytes.takeIf { it >= 0 } ?: file.absoluteFile.parentFile.usableSpace
-    if (free < totalFrames * 4 + MinFreeBytes) throw StorageFullException()
+    val space = tempExportSpace(file)
+    if (space.availableBytes?.let { it < totalFrames * 4 + MinFreeBytes } == true) throw StorageFullException(space)
     file.outputStream().buffered(1 shl 16).use { out ->
         var frame = 0L
         while (frame < totalFrames) {
@@ -226,7 +238,7 @@ internal suspend fun writePcm(mix: AudioMix, totalUs: Long, rate: Int, file: Fil
 
 internal suspend fun exportVideo(
     engine: EngineThread, scene: Scene, xml: String, s: ExportSettings, out: FileDescriptor, audio: AudioMix?,
-    hotAtStart: Boolean = false, pauseMs: () -> Long = { 0L }, note: (UiText) -> Unit = {}, looks: (FrameLooks) -> Unit = {}, progress: (Float) -> Unit,
+    hotAtStart: Boolean = false, pauseMs: () -> Long = { 0L }, note: (UiText) -> Unit = {}, looks: (FrameLooks) -> Unit = {}, sample: IntArray? = null, checkStorage: () -> Unit = {}, progress: (Float) -> Unit,
 ) {
     val (width, height) = exportSize(scene, s.shortSide, even = true)
     val frames = frameCount(scene, s.fps)
@@ -234,6 +246,7 @@ internal suspend fun exportVideo(
     EncoderTrouble.last = null
     val names = DeskEncoders.video(s.codec).filter { it !in EncoderTrouble.bad && !(ExportDebug.refuseHardware && DeskEncoders.hardware(it)) }.toMutableList()
     val result = exportTemp(s.container.ext)
+    checkStorage()
     val log = exportTemp("log")
     val pcm = audio?.let { exportTemp("pcm") }
     var ffmpeg: MediaSink? = null
@@ -281,7 +294,9 @@ internal suspend fun exportVideo(
                         suspend fun buffer() = runInterruptible(Dispatchers.IO) { waitFor { free.poll(50, java.util.concurrent.TimeUnit.MILLISECONDS) } }
                         suspend fun send(pixels: ByteArray) { runInterruptible(Dispatchers.IO) { waitFor { pixels.takeIf { queue.offer(it, 50, java.util.concurrent.TimeUnit.MILLISECONDS) } } } }
                         try {
-                            for (k in 0 until frames) {
+                            val count = sample?.size ?: frames
+                            for (i in 0 until count) {
+                                val k = sample?.get(i) ?: i
                                 currentCoroutineContext().ensureActive()
                                 failure.get()?.let { throw ExportError(txt(R.string.library_text_value, running.problem()), it) }
                                 val pixels = buffer() ?: continue
@@ -290,8 +305,8 @@ internal suspend fun exportVideo(
                                     0 -> free.offer(pixels)
                                     else -> throw ExportError(txt(R.string.export_error_draw_frame, k.toString()))
                                 }
-                                progress((k + 1f) / frames * 0.98f)
-                                if (k % 30 == 0) ensureRoomFor(result)
+                                progress((i + 1f) / count * 0.98f)
+                                if (i % 30 == 0) tempExportSpace(result).requireStorage()
                                 pauseMs().takeIf { it > 0 }?.let { delay(it) }
                             }
                             buffer()?.let { pixels ->
@@ -314,6 +329,7 @@ internal suspend fun exportVideo(
             }
             val problem = failure.get()?.let { ExportError(txt(R.string.library_text_value, running.problem()), it) }
                 ?: if (!ok) ExportError(txt(R.string.library_text_value, running.problem())) else null
+            if (problem != null) storageFailure(problem) { tempExportSpace(result) }?.let { throw it }
             if (problem != null && result.length() == 0L && names.isNotEmpty()) {
                 Log.w("AMExport", "$encoder failed at start, trying the next encoder", problem)
                 running.close()

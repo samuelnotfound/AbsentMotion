@@ -32,6 +32,7 @@ internal const val AddedEffectStoredBytes = AddedEffectMaxBytes + 16 * 1024
 internal const val AddedEffectCategory = "added"
 internal const val AddedEffectPrefix = "user."
 private const val MaxPackEffects = 20
+private const val OfficialPackEffects = 500
 private val effectKey = Regex("[a-z0-9-]{1,40}")
 internal val addedEffectKey = Regex("[a-z0-9](?:[a-z0-9]|-(?!-)){0,31}\\.[a-z0-9-]{1,40}")
 internal const val AddedEffectBundleLimit = 32 * 1024 * 1024
@@ -80,7 +81,12 @@ internal data class AddedEffect(val definition: EffectDefinition, val json: JSON
     )
 }
 
-internal data class AddedEffectPreview(val effect: AddedEffect, val works: Boolean, val picture: ByteArray?)
+internal data class AddedEffectPreview(val effect: AddedEffect, val works: Boolean, val picture: ByteArray?, val hero: ByteArray? = null)
+
+internal fun List<AddedEffectPreview>.withPictures(pictures: Map<String, Pair<ByteArray?, ByteArray?>>) = map { preview ->
+    val (small, large) = pictures[preview.effect.definition.key] ?: return@map preview
+    preview.copy(picture = small ?: preview.picture, hero = large)
+}
 
 internal fun isAddedEffectFile(name: String): Boolean = name.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("json", "abmfx")
 
@@ -138,11 +144,12 @@ internal fun readAddedEffects(name: String, input: InputStream, cacheDir: File):
 private fun readAddedEffects(name: String, bytes: ByteArray, cacheDir: File): List<AddedEffect> =
     readAddedEffectEntries(name, bytes, cacheDir).map { (_, effect) -> effect.getOrThrow() }
 
-internal fun readAddedEffectEntries(name: String, input: InputStream, cacheDir: File) =
-    readAddedEffectEntries(name, input.effectBytes(), cacheDir)
+internal fun readAddedEffectEntries(name: String, input: InputStream, cacheDir: File, official: Boolean = false) =
+    readAddedEffectEntries(name, input.effectBytes(if (official) app.absentmotion.library.OfficialPackMaxBytes.toInt() else AddedEffectMaxBytes), cacheDir, official)
 
-private fun readAddedEffectEntries(name: String, bytes: ByteArray, cacheDir: File): List<Pair<String, Result<AddedEffect>>> {
-    require(isAddedEffectFile(name) && bytes.size in 1..AddedEffectMaxBytes)
+private fun readAddedEffectEntries(name: String, bytes: ByteArray, cacheDir: File, official: Boolean = false): List<Pair<String, Result<AddedEffect>>> {
+    val most = if (official) OfficialPackEffects else MaxPackEffects
+    require(isAddedEffectFile(name) && bytes.size in 1..(if (official) app.absentmotion.library.OfficialPackMaxBytes.toInt() else AddedEffectMaxBytes))
     if (name.endsWith(".json", ignoreCase = true)) return listOf(effectEntry(name, bytes))
     val temp = File.createTempFile("effect-pack-", ".abmfx", cacheDir)
     try {
@@ -150,8 +157,8 @@ private fun readAddedEffectEntries(name: String, bytes: ByteArray, cacheDir: Fil
         return ZipFile(temp).use { zip ->
             val entries = zip.entries().asSequence().filter {
                 !it.isDirectory && '/' !in it.name && '\\' !in it.name && it.name.endsWith(".json", ignoreCase = true)
-            }.take(MaxPackEffects + 1).toList()
-            require(entries.size in 1..MaxPackEffects)
+            }.take(most + 1).toList()
+            require(entries.size in 1..most)
             entries.map { entry -> zip.getInputStream(entry).use { effectEntry(entry.name, it.effectBytes()) } }.also { read ->
                 val keys = read.mapNotNull { it.second.getOrNull()?.definition?.key }
                 require(keys.size == keys.toSet().size)
@@ -220,6 +227,7 @@ internal class AddedEffectStore(private val filesDir: File, private val preferen
     private val directory = File(filesDir, "effects-added")
     private fun definition(key: String) = File(directory, "$key.json")
     fun picture(key: String) = File(directory, "$key.webp")
+    fun hero(key: String) = File(directory, "$key.hero.webp")
 
     fun definitions(): List<EffectDefinition> = synchronized(lock) {
         directory.listFiles().orEmpty().filter {
@@ -268,6 +276,7 @@ internal class AddedEffectStore(private val filesDir: File, private val preferen
                 require(json.size <= AddedEffectStoredBytes)
                 changes[definition(key)] = File(staging, "$key.json").apply { writeBytes(json) }
                 changes[picture(key)] = preview.picture?.let { bytes -> File(staging, "$key.webp").apply { writeBytes(bytes) } }
+                changes[hero(key)] = preview.hero?.let { bytes -> File(staging, "$key.hero.webp").apply { writeBytes(bytes) } }
             }
             for (file in changes.keys) if (file.exists()) {
                 check(file.isFile)
@@ -294,6 +303,7 @@ internal class AddedEffectStore(private val filesDir: File, private val preferen
         require(addedEffectKey.matches(key))
         Files.deleteIfExists(definition(key).toPath())
         picture(key).delete()
+        hero(key).delete()
         Unit
     }
 

@@ -27,12 +27,12 @@ class EffectPackTest {
         val declared = Regex("""(layout\s*\(\s*color\s*\)\s*)?uniform\s+(\w+)\s+(\w+)\s*;""")
         for (effect in catalog.definitions) {
             if (effect.native) {
-                assertTrue("${effect.key} is not a built-in", effect.category in setOf("move", "repeat", "text") || effect.id in setOf("absent.blur", "absent.glow", "absent.outline", "absent.motionblur", "absent.smear", "absent.backdrop", "absent.drawingprogress", "absent.stroketaper", "absent.puppet", "absent.particles", "absent.scatter3d", "absent.fracture3d"))
+                assertTrue("${effect.key} is not a built-in", effect.category in setOf("move", "repeat", "text") || effect.id in setOf("absent.blur", "absent.boxblur", "absent.gaussianblur", "absent.strokecolor", "absent.glow", "absent.outline", "absent.motionblur", "absent.smear", "absent.backdrop", "absent.drawingprogress", "absent.stroketaper", "absent.puppet", "absent.particles", "absent.scatter3d", "absent.fracture3d"))
                 assertNull(effect.sksl)
                 continue
             }
             val uniforms = declared.findAll(effect.sksl!!).associate { it.groupValues[3] to (it.groupValues[2] to it.groupValues[1].isNotEmpty()) }
-            val copies = listOf("blurred", "bright").filter { it in uniforms }
+            val copies = listOf("blurred", "bright", "wide", "wider").filter { it in uniforms }
             val blurred = copies.isNotEmpty()
             val expected = mapOf("image" to ("shader" to false), "size" to ("float2" to false), "time" to ("float" to false)) +
                 copies.associateWith { "shader" to false } +
@@ -41,6 +41,8 @@ class EffectPackTest {
                 listOf("backdrop", "below", "extent").filter { it in uniforms }.associateWith { "shader" to false } +
                 (if ("screen" in uniforms) mapOf("screen" to ("float4" to false)) else emptyMap()) +
                 (if ("visible" in uniforms) mapOf("visible" to ("float4" to false)) else emptyMap()) +
+                (if ("pixel" in uniforms) mapOf("pixel" to ("float" to false)) else emptyMap()) +
+                (if (effect.key == "box" || effect.key == "flip") mapOf("sourceInset" to ("float" to false)) else emptyMap()) +
                 (if ("layer" in uniforms) mapOf("layer" to ("float2" to false)) else emptyMap()) +
                 listOf("toLayer", "fromLayer", "orient").filter { it in uniforms }.associateWith { "float3x3" to false } +
                 listOf("palette", "thresholds", "glyphs").filter { it in uniforms }.associateWith { "shader" to false } +
@@ -52,7 +54,7 @@ class EffectPackTest {
                     p.id to when (p.kind) { "point" -> "float2" to false; "color" -> "half4" to true; else -> "float" to false }
                 }
             assertEquals(effect.key, expected, uniforms)
-            assertTrue("${effect.key} takes a blurred copy, so it needs a 'blur' size", !blurred || effect.key == "unsharpmask" || effect.params.any { it.id == "blur" && it.kind == "float" })
+            assertTrue("${effect.key} takes a blurred copy, so it needs a 'blur' size", !blurred || effect.key in setOf("unsharpmask", "softglow", "feather", "ominoglass") || effect.params.any { it.id == "blur" && it.kind == "float" })
             assertTrue("${effect.key} measures its reach along 'angle', so it needs one", uniforms["extent"]?.first != "shader" || effect.params.any { it.id == "angle" })
             assertTrue(effect.key, Regex("""half4\s+main\s*\(\s*float2\s+\w+\s*\)""").containsMatchIn(effect.sksl))
             assertTrue("${effect.key} declares 'pos', the name the GPU backend gives main's argument",
@@ -82,6 +84,12 @@ class EffectPackTest {
     @Test fun onlyLightGlowBlursTheBrightParts() {
         assertEquals(setOf("lightglow"), reads("bright"))
         assertTrue(reads("blurred").containsAll(listOf("darkglow", "edgeglow")))
+    }
+
+    @Test fun deepGlowsNewLookIsOnlyForNewEffects() {
+        val style = catalog.find("absent.deepglow")!!.params.single { it.id == "style" }
+        assertEquals(listOf("1", "0"), listOf(style.default, style.missingDefault).map { it.toFloat().toInt().toString() })
+        assertEquals(setOf("deepglow"), reads("wider"))
     }
 
     @Test fun defaultsLieWithinTheirRange() {

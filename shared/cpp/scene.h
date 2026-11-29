@@ -178,6 +178,7 @@ struct Layer {
     Edge shadow;
     Gradient gradient;
     std::string blending;
+    bool premulBlend = false;
     bool clippingMask = false;
     int64_t parent = 0;
     int64_t pathLayer = 0;
@@ -197,6 +198,7 @@ struct Layer {
     std::string lightType;
     std::vector<std::pair<int, uint32_t>> tints;
     Anim steps;
+    bool stepMiddle = false;
     bool placed = false;
     bool projected = false;
     Sight sight;
@@ -215,7 +217,7 @@ struct Layer {
     }
     double steppedMs(double timeMs) const {
         const float fps = stepRate(timeMs);
-        return fps > 0 ? HeldMs(timeMs, startTime, fps) : timeMs;
+        return fps > 0 ? (stepMiddle ? MiddleMs(timeMs, startTime, fps) : HeldMs(timeMs, startTime, fps)) : timeMs;
     }
     float localTime(double timeMs) const {
         return endTime > startTime ? (float)((steppedMs(timeMs) - startTime) / (endTime - startTime)) : 0.0f;
@@ -275,6 +277,7 @@ struct ShutterBlur {
 bool MotionEffect(const std::string& id);
 bool TextEffect(const std::string& id);
 bool DrawingEffect(const std::string& id);
+const Anim* StrokeRecolor(const Layer& layer);
 bool ShutterBlurOf(const Layer& layer, double timeMs, ShutterBlur* blur, int projectAngle = 180);
 void SetFastShutterBlur(bool fast);
 void SetShutterAnyTime(bool on);
@@ -341,7 +344,7 @@ bool CameraViewOn();
 SkPoint CameraEye(const std::vector<Layer>& layers, const Layer& camera, int width, int height, double timeMs);
 bool CameraFrame(const std::vector<Layer>& layers, const Layer& camera, int width, int height, double timeMs, SkPoint corners[4]);
 bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top, int fps, double timeMs, bool depthOrder, std::vector<Layer>* seen);
-bool SeenPlacement(const Layer& layer, double timeMs, Placement* placement);
+bool SeenPlacement(const Layer& layer, double timeMs, Placement* placement, bool flat = false);
 void SeenPieces(const Layer& layer, double timeMs, SkPoint center, const SkM44& orientation, PieceView* view);
 bool SeenFlat(const Layer& layer, double timeMs, depth::Flat* flat);
 void SplitSeen(std::vector<Layer>* seen, double timeMs);
@@ -369,7 +372,7 @@ SkMatrix LayerMatrix(const Layer& layer, float t);
 
 SkRect MediaRect(const Layer& layer, const SkRect& bounds, int width, int height);
 void DrawMedia(SkCanvas* canvas, const Layer& layer, const SkPath& path, float opacity,
-               const MediaPictures& pictures);
+               const MediaPictures& pictures, float t = -1);
 
 struct ModelSkin {
     std::vector<int> parents, ids, jointBones, joints;
@@ -407,6 +410,7 @@ void DrawScene(SkCanvas* canvas, const Scene& scene, double timeMs, const MediaP
                const LayerEffects* effects = nullptr);
 void SetLayerEffects(const LayerEffects* effects, const Scene* scene, bool world = false);
 int ProjectFps();
+SkSize ProjectSize();
 const std::vector<Layer>* EffectSiblings();
 class SceneScope {
 public:

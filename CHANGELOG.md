@@ -47,6 +47,216 @@ Versions before 2.0.0 were never published or numbered. The entry for 1.0.0 stan
 - **Clip timing**. Drag clips before time zero while keeping at least one frame of each clip on the timeline. The touch timeline scrolls when you move or trim a clip past the visible edge.
 - **Nested clip bars**. The clip bar, label, and keyframes scroll together behind the sidebar.
 
+## [5.4.1] - 2026-11-29
+
+### Added
+
+#### Editor
+- **Snap to bookmarks on phones** - while you scrub the timeline, the playhead **sticks to a bookmark** it passes, with a small vibration. On computers, **Alt+Left** and **Alt+Right** still jump between bookmarks.
+
+### Changed
+
+#### Export
+- **Storage full** - the message now says **which storage** is full, how much space is **free** there and how big the export is. Free space is measured on the storage you **export to**.
+
+### Fixed
+
+#### Effects
+- **Tile in a group** - a group with **Tile** whose layers also have Tile no longer turns the screen **black**.
+- **Copy Background with warps** - **Wave Warp**, **Flip** and other warps after Copy Background no longer show the **original footage underneath**.
+- **Copy Background + Tiles** - tiles repeat the **copied screen** and keep their **mirrored edges** through later warps.
+- **Effect pictures** - scrolling the effect list no longer shows **another effect's picture** on a tile.
+
+#### Editor
+- **Transitions** - a transition between two clips with a **gap** no longer pulls **trimmed-off footage** across the gap.
+- **Preview** - no more **old video frame** when playback leaves the part of the preview that was already prepared.
+- **Missing clips** - a color or gradient layer with an **unused image** left over from Alight Motion is no longer marked **Ø**.
+- **Auto Captions sources** - the picker no longer **covers the bottom clip**, **locked clips** can be picked, and tapping **Done** with nothing picked goes back to **Whole project**.
+- **Font search** - the keyboard no longer **hides the last results** on phones.
+- **Installed fonts** - no more **Delete** prompt that did nothing, and the font **filters** apply to them too.
+- **SVG to My Assets** - a saved SVG keeps its shapes **loose** instead of inside an extra group.
+- **Presets and templates** - their preview no longer **flashes over** the project preview.
+
+#### Settings
+- **Settings page** - taps on empty space no longer reach the **Home screen** behind it, and swiping no longer opens the side menu over it.
+- **Desktop mode (DeX)** - starting the **tutorial** from Settings closes Settings, and **Ctrl+N** no longer starts a project behind it.
+
+#### Computer
+- **Cuts** - the preview no longer **flashes a frame** from another part of the same clip at a cut.
+- **Font import** - fonts picked from folders with **#** or **%** in their name import properly.
+
+## [5.4.0] - 2026-11-28
+
+### Added
+
+#### Effects
+- **Stabilizer** - steadies a **shaky video**: pick **Low**, **Medium** or **High**, the clip is measured once and the picture moves against the shake.
+- **Warm Glow** - a soft blur that keeps the **darker** colors, with **Level** and a **Mask** (Rectangle, Ellipse or Polygon).
+- **Broken Glass** - shatters the picture into **shards** with cracks from the impact point; **Debris** sets how many.
+- **Vibrato** and **Ring Modulator** - two new **audio effects**: a wavering pitch, and a metallic, robot-like sound.
+- **Toji Motion pack** - **143 effects** by the modders **Toji Motion** and **Tanryu**, at the top of **More Effects** and in the **Community**. It downloads only when you tap **Add**, opens to **categories** like the Effects Library, and offers an **Update** when new effects are added.
+
+#### Editor
+- **Speed for text, null and group layers** - like in Alight Motion: the layer gets shorter or longer and its animation plays at the new speed.
+- **Missing clips** - when a project uses files that were **moved or deleted**, it tells you when it opens, and those clips turn **grey with a Ø** on the timeline.
+- **Installed fonts** - fonts **installed on your computer or phone** now show up in the font list on their own, right under your imported fonts, with every weight. No need to import them one by one.
+- **Auto Captions: Select different source** - pick the clips to caption **right in the editor**: clips without sound are greyed out, tap one or hold several and tap **Done**.
+
+#### Settings
+- **New Settings page** - tiles for each part of the app, with the less used settings under **Advanced**. The **slide-out menu** keeps the important ones, and a **gear** on Home opens the page.
+- **Create theme** - make your own theme **color by color**, starting from any built-in theme or an **imported theme file**, then save or export it. A new **Themes** help page lists every color.
+- **Selection colors** - themes can set the **selected clip's border** and **trim handles** on the computer timeline (**SelectionBorder**, **SelectionHandle**).
+
+### Changed
+
+#### Effects
+- **More Effects** - the **Added** category is now **More Effects**. Folders with many effects open to **categories** first.
+- **Box** and **Flip** look **the same** as in Alight Motion.
+
+#### Editor
+- **Smoother text editor** on phones: no jumping when it opens or closes, and the **✓** first closes an open color, font or size panel.
+- **Changelog button** next to the menu button on Home.
+- **Clip names** on the computer timeline are **bolder**.
+
+#### Updates and data
+- **Lighter update checks** - the app asks the server only whether something changed, so a check with nothing new costs **almost no data**.
+- **Clearer crash reports** - a crash in the video engine now lists **the part that crashed first**.
+
+### Fixed
+- **SVG layers** - an imported SVG made **longer** on the timeline no longer disappears after its first 2 seconds.
+- **Remove Background on phone videos** - clips saved **sideways** (most portrait phone videos) are cut out properly.
+- **Tile and Tiles** - no more see-through gaps or **dark lines** between tiles.
+- **Eyedropper** - Chroma Key and other effect colors pick the **layer's own color**, not the clip behind it.
+- **"Apply to children"** - the right words in French, Spanish, Portuguese, Persian, Filipino, Indonesian and Malay.
+
+## [5.3.3] - 2026-11-27
+
+### Added
+
+#### Editor
+- **Keyboard and mouse on phones** - connect a **keyboard and a mouse** and the app turns to **landscape** too (a message says **Landscape unlocked**); the editor's **keyboard shortcuts** work with any keyboard.
+- **Samsung DeX** - on a big screen the app now has the **computer home screen** and the **menu** (File, Edit, Playback, Help) with its **Ctrl** shortcuts, like the computer app.
+- **Keep Pitch** - in **Speed**, the sound of a faster or slower clip keeps its **pitch** and is **stretched** to the new length instead.
+
+### Changed
+
+#### Effects
+- **Procedural** and **Opacity** - two new categories in the Effects Library with the **30 effects** Alight Motion puts there, such as **Clouds**, **Lens Flare**, **Starfield**, **Blink** and **Fade In/Out**. Each effect also stays in its own category.
+- **Font Weight on Roboto** - the default font now goes from **thin** to **heavy** with **Font Weight**, also with keyframes. Text you already made looks the same.
+
+#### Alight Motion import
+- **Now the same** - **Linear Streaks**, **Glass**, **Energy Beam**, **Contour Strips**, **Streak Strips**, **Lens Flare**, **Tunnel**, **Page Curl** and **Turbulence** look **the same** as in Alight Motion.
+- **Closer** - **Hexagon Array**, **360º Reorient Sphere**, **Hexagon Tile Rotate**, **Glow Scan**, **Cube**, **Three-axis Cross**, **Mosaic**, **Omino Glass**, **Spin Streaks** and **Zoom Streaks**.
+- **191** effects look the same, and **7** are very close. **Your saved projects keep their look.**
+
+#### Projects
+- **Import many at once** - pick **several files** in **Import**, or share a **zip of XML projects** from Alight Motion: every project in it is imported, up to **1000** at a time.
+
+### Fixed
+- **Graphics driver crashes on computers** - on Windows and Linux the first start of each version **tests the graphics card in a separate process**, so a driver crash no longer closes the app: AbsentMotion then draws **without the graphics card** and says so.
+- **Keyframe curves** - a handle now follows your finger from the **first touch**, instead of sometimes not moving at all.
+
+## [5.3.2] - 2026-11-26
+
+### Added
+
+#### Effects
+- **Face Tracking** - pick a **face** and the video **moves and zooms** so it stays in place. It is tracked once and kept until you change its settings. Searching **face motion** finds it too.
+- **Text Spacing** - **letter spacing** and **line spacing** for text, with keyframes.
+- **New effects** - **Advanced Chroma Key**, **Box Blur**, **Gaussian Blur**, **Hue Shift**, **Saturation / Vibrance**, **Spectral Map**, **Stroke Color**, **Streak Strips** and **Ring**, each with Alight Motion's settings.
+- **Lens Flare** - the old **Light Flare**, now with **Shine**, **Points**, **Alpha** and **Blending Mode** and a new look.
+- **Glow Scan** and **Star Polyhedron** - rebuilt with Alight Motion's settings.
+
+#### Community
+- **New** - the first page shows everything that was added, **grouped by day**.
+- **Effects included** - shown as **tiles**, each with its picture and name.
+- **Thumbnails** - every Community effect has **its own picture**, still or moving.
+
+### Changed
+
+#### Effects
+- **Deep Glow** - a smoother, richer glow built in light from several sizes, with new **Exposure**, **Threshold** and **Threshold Softness** settings. Projects you already made keep their glow.
+- **Find effects like in Alight Motion** - effects also show in the **category Alight Motion uses**, and every effect is found by its **English name** in any language.
+- **Alight Motion's names** - **Time Quantization**, **Color Tune**, **Hot Color**, **Exposure / Gamma**, **Highlights and Shadows**, **Find Edges** and **Halftone Dots**. Searching the **old names** still finds them.
+
+#### AI tools
+- **Reduce Noise** - a much stronger clean-up that removes **hiss**, **fan noise**, **traffic**, **chatter** and some **room echo** while voices stay **natural**. Its model downloads **once** (4.1 MB), and a new **Amount** slider sets how much is removed.
+
+#### Editor
+- **Paste Style** - also pastes the copied layer's **effects**, **animations** and **transitions**.
+- **Fonts install by themselves** - fonts a project needs **download on their own**. A weight Google Fonts doesn't have uses the **closest one**.
+- **Tool row** - with the playhead past a clip, **Extend end** comes first, then **Move to the playhead**.
+- **What's new** - sections **slide** open and shut.
+- **Paste Style on computers** - in the **Edit** menu and when you **right-click** a clip, with every part like on the phone.
+- **Added** is always the **last category** in the Effects Library.
+
+#### Export
+- **Export again at once** - exporting an **unchanged project** again with the same settings shows the **finished video straight away**.
+- **Windows** - videos keep to the **bit rate you chose** on AMD graphics, and **size estimates** match the real size.
+
+#### Alight Motion import
+- **3D shapes** - **Cube**, **Box**, **Ring**, **Cylinder**, **Torus**, **Ellipsoid**, **Hexagonal Prism**, **Octahedron**, **Pyramid**, **Star Prism**, **Spherize**, **Hollow Box** and **Three-axis Cross** use Alight Motion's **camera and light** and look **the same**.
+- **Now the same** - **Auto-Shake**, **Swirl**, **Pixelate**, **Unsharp Mask**, **Radial Shadow**, **Polar Coordinates**, **Kaleidoscope**, **Curl**, **Star**, **Radial Rays**, **Dark Glow**, **Glow Scan**, **Halftone Dots**, **Halftone Lines**, **Fill Behind**, **Stroke Taper** and the **Linear**, **Radial**, **Grid** and **Along Path** repeats.
+- **Closer** - **Tunnel**, **Page Curl**, **Heart**, **Raster Extrude**, **Lens Flare**, **Streak Strips**, **Contour Strips**, **CMYK Halftone Dots**, **Energy Beam**, **Zoom Streaks**, **Vortex Blur**, **Random Jitter**, **Flicker**, the **old Cube** and the **Tile** and **Hexagon** effects.
+- **Settings and keyframes** - imported effects keep far more of Alight Motion's settings and their **full keyframed range**, such as **Inner Blur** and **Box Blur** Iterations, **Spin Blur**'s centre, **Luma Key**, **Invert** and the **Swirl**, **Pinch/Bulge** and **Ripple** centres.
+- **Drawings** - pen and brush strokes are no longer **thicker** than in Alight Motion.
+- **Sharp edges** - pictures and videos keep **sharp edges** when turned or scaled, like Alight Motion.
+- **181** effects look the same, and **12** are very close.
+- **Your saved projects keep their look.**
+
+### Fixed
+- **3D layers** - **Wipe** and other effects work on 3D layers that are **turned**, following the layer's own surface.
+- **Split sound** - the second piece of a split or separated sound no longer stays **silent** until you pause and play again.
+- **Fonts** - the **Fonts not on this phone** message is gone; fonts that can't be downloaded are tried once more on their own.
+
+## [5.3.1] - 2026-11-25
+
+### Added
+
+#### Tools
+- **Merge** - join **videos** in the order you choose. Videos that match are joined **without re-encoding**; others are fitted to the **first video's size**, with silence for clips without sound.
+- **Convert Image** - turn pictures into **PNG**, **JPG**, **WebP** or **GIF**. Animated **GIF** and **WebP** stay **animated**.
+- **Tools page** - starts with **Compress**, **Trim**, **Extract Audio**, **Video Downloader** and **Send between devices**. The highlighted **Add more tools** at the end lists the rest.
+
+#### Captions
+- **Import SRT** - turn an **.srt** subtitle file into caption layers with the look you chose, from the **Auto Captions** sheet.
+
+#### Export
+- **Same as source** - a project that is **one video** can keep that video's **bit rate**.
+- **Export folders** - choose a **Videos and GIFs** folder and a **Sounds** folder in **Settings > Projects**.
+
+#### Look
+- **Light Green** theme - navy editor with mint highlights and a light grey home, in **Settings > Theme**.
+
+#### Editor
+- **Other keyframes** - while an effect is open, the layer's **other keyframes** show as **dim diamonds** on the timeline, and keyframes you drag **snap** to them.
+
+### Changed
+
+#### Auto captions
+- **Far more accurate** - **Standard** now uses a **264 MB** model and **Higher precision** an **874 MB** one, instead of two small models.
+- **Faster** on newer phones.
+- **Cleaner** - repeated and made-up lines are left out, captions **end with the speech**, and lines split at **natural pauses**.
+- The **old caption models** are deleted to free space.
+
+#### Export
+- **Exact size estimates** - every estimate is **measured from your project** with the codec, quality, size, frame rate, **Smooth** and **AI Smooth** you chose. It shows **Calculating…** for a moment first.
+- **Bit rate kept** - videos come out at the **bit rate you chose**, no longer far bigger.
+
+#### Alight Motion import
+- **Layers with a pivot** stay where Alight Motion draws them.
+- **Groups** longer than what's inside them **hold the last frame**.
+- **Screen**, **Lighten**, **Darken**, **Hard Light** and **Soft Light** layers blend with their opacity like Alight Motion.
+- **Text** - **Drawing Progress** draws text outlines in, and **Text Transform** eases each letter in and out like Alight Motion.
+- **Wave Warp** - angled waves move like Alight Motion's.
+- **Page Curl** - the page **rolls up** like Alight Motion's, with its shine and shadow.
+- **Gradient Map** - new **Squeeze** setting, kept on import.
+- **Find Edges**, **Time Quantization**, **Move Along Path**, **Lens Blur** and **Chromatic Zoom Blur** now look **the same**.
+- **Rays**, **Pixelate**, **Offset**, **Circular Ripple**, **Inner Glow**, **Repeat Along Path** and **Spherize** are closer.
+- **Effect settings like Alight Motion's** - about **30 effects** show Alight Motion's **names**, **numbers**, **ranges** and **order**.
+- **Measured more strictly** - every effect is now checked with **varied settings** too. **155** look the same, and **15** are very close.
+- **Your saved projects keep their look.**
+
 ## [5.3.0] - 2026-11-24
 
 ### Added

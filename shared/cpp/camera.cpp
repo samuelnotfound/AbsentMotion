@@ -357,13 +357,13 @@ SkPoint CameraEye(const std::vector<Layer>& layers, const Layer& camera, int wid
     return eye.visible ? eye.location : SkPoint{NAN, NAN};
 }
 
-bool SeenPlacement(const Layer& l, double timeMs, Placement* out) {
+bool SeenPlacement(const Layer& l, double timeMs, Placement* out, bool flat) {
     const Sight& s = l.sight;
     if (!s.layers) return false;
     Placement p = EffectivePlacement(*s.layers, *s.layer, timeMs);
     if (l.spatial() && l.kind != "camera") {
         const View v = SelectView(*s.layers, s.camera, s.width, s.height, timeMs, s.editorView);
-        if (l.projected) {
+        if (l.projected && !flat) {
             p.space = Space(v, p);
             p.turn = v.tilt * SkM44::Rotate({0, 0, 1}, (p.rotation - v.rotation) * 3.14159265f / 180) * p.tilt;
         } else {

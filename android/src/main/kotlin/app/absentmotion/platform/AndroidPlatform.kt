@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.isAltPressed
@@ -54,21 +56,59 @@ fun appVersion(): String {
     return androidx.compose.runtime.remember { versionName(context) }
 }
 @androidx.compose.runtime.Composable
-fun SceneSurface(engine: app.absentmotion.engine.EngineThread, divisor: Int, size: androidx.compose.ui.unit.IntSize, modifier: androidx.compose.ui.Modifier, onView: (Any) -> Unit = {}) {
-    androidx.compose.ui.viewinterop.AndroidView(modifier = if (Build.VERSION.SDK_INT < 33) modifier.clipToBounds() else modifier, factory = { context ->
-        android.view.SurfaceView(context).apply {
-            onView(this)
-            engine.attach(this)
-            holder.addCallback(object : android.view.SurfaceHolder.Callback {
-                override fun surfaceCreated(holder: android.view.SurfaceHolder) {}
-                override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) = engine.attach(this@apply, holder.surface)
-                override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = engine.detach(holder.surface)
-            })
+fun SceneSurface(engine: app.absentmotion.engine.EngineThread, divisor: Int, size: androidx.compose.ui.unit.IntSize, modifier: androidx.compose.ui.Modifier, stillKey: Any? = null, onView: (Any) -> Unit = {}) {
+    var surfaceView by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<android.view.SurfaceView?>(null) }
+    val createdAt = androidx.compose.runtime.remember { engine.requested.value.first }
+    androidx.compose.foundation.layout.Box(modifier) {
+        androidx.compose.ui.viewinterop.AndroidView(modifier = if (Build.VERSION.SDK_INT < 33) androidx.compose.ui.Modifier.fillMaxSize().clipToBounds() else androidx.compose.ui.Modifier.fillMaxSize(), factory = { context ->
+            android.view.SurfaceView(context).apply {
+                surfaceView = this
+                onView(this)
+                engine.attach(this)
+                holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder: android.view.SurfaceHolder) {}
+                    override fun surfaceChanged(holder: android.view.SurfaceHolder, format: Int, width: Int, height: Int) = engine.attach(this@apply, holder.surface)
+                    override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = engine.detach(holder.surface)
+                })
+            }
+        }, onRelease = { engine.forget(it) }, update = { view ->
+            if (divisor > 1 && size.width > 0) view.holder.setFixedSize((size.width / divisor).coerceAtLeast(1), (size.height / divisor).coerceAtLeast(1))
+            else view.holder.setSizeFromLayout()
+        })
+        val presented by engine.presented.collectAsState()
+        val mine = surfaceView?.holder?.surface
+        val rendered by engine.rendered.collectAsState()
+        androidx.compose.runtime.LaunchedEffect(rendered, mine, presented === mine) {
+            val view = surfaceView ?: return@LaunchedEffect
+            if (stillKey == null || mine == null || presented !== mine) return@LaunchedEffect
+            kotlinx.coroutines.delay(300)
+            val shot = engine.shownView ?: return@LaunchedEffect
+            val frame = view.holder.surfaceFrame
+            if (frame.width() <= 0 || frame.height() <= 0 || mine.isValid.not()) return@LaunchedEffect
+            val bitmap = android.graphics.Bitmap.createBitmap(frame.width(), frame.height(), android.graphics.Bitmap.Config.ARGB_8888)
+            runCatching {
+                android.view.PixelCopy.request(view, bitmap, { result ->
+                    if (result == android.view.PixelCopy.SUCCESS) engine.still = app.absentmotion.engine.EngineThread.Still(bitmap, shot, stillKey)
+                }, android.os.Handler(android.os.Looper.getMainLooper()))
+            }
         }
-    }, onRelease = { engine.forget(it) }, update = { view ->
-        if (divisor > 1 && size.width > 0) view.holder.setFixedSize((size.width / divisor).coerceAtLeast(1), (size.height / divisor).coerceAtLeast(1))
-        else view.holder.setSizeFromLayout()
-    })
+        val still = engine.still?.takeIf { stillKey != null && it.owner == stillKey }
+        val requested by engine.requested.collectAsState()
+        val next = requested.second.takeIf { requested.first > createdAt } ?: still?.view
+        if (still != null && next != null && presented !== mine) {
+            val image = androidx.compose.runtime.remember(still) { still.bitmap.asImageBitmap() }
+            val background = app.absentmotion.ui.theme.Am.PreviewBg
+            androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
+                val k = next.scale / still.view.scale
+                val f = if (divisor > 1) divisor.toFloat() else 1f
+                drawRect(background)
+                drawImage(image,
+                    dstOffset = androidx.compose.ui.unit.IntOffset(((next.dx - still.view.dx * k) * f).roundToInt(), ((next.dy - still.view.dy * k) * f).roundToInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize((image.width * k * f).roundToInt().coerceAtLeast(1), (image.height * k * f).roundToInt().coerceAtLeast(1)),
+                    filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+            }
+        }
+    }
 }
 
 typealias ContentResolver = android.content.ContentResolver
@@ -107,6 +147,15 @@ suspend fun slotPicture(context: Context, uri: String, video: Boolean): androidx
 }
 
 class MediaPicker(private val launchBlock: () -> Unit) { fun launch() = launchBlock() }
+@androidx.compose.runtime.Composable
+fun rememberVideosPicker(onResult: (List<Uri>) -> Unit): MediaPicker {
+    val context = LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        uris.forEach { runCatching { context.contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+        onResult(uris)
+    }
+    return MediaPicker { launcher.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+}
 @androidx.compose.runtime.Composable
 fun rememberMediaPicker(videoOnly: Boolean = false, imageOnly: Boolean = false, onResult: (Uri?) -> Unit): MediaPicker {
     val context = LocalContext.current
@@ -234,6 +283,8 @@ suspend fun extractAudioOnDesktop(uri: String, job: app.absentmotion.tools.Audio
 
 suspend fun trimCopyOnDesktop(uri: String, startUs: Long, endUs: Long, out: java.io.File, progress: (Float) -> Unit) = Unit
 
+suspend fun mergeOnDesktop(uris: List<String>, clips: List<app.absentmotion.tools.MergeFacts>, job: app.absentmotion.tools.MergeJob, out: java.io.File, progress: (Float) -> Unit) = Unit
+
 object PlatformFeatures {
     const val desktop = false
     const val ai = true
@@ -245,7 +296,7 @@ object PlatformFeatures {
     val ffamp = android.os.Process.is64Bit()
 }
 
-fun textFieldFocused(): Boolean = DeskTyping.active > 0
+fun textFieldFocused(): Boolean = app.absentmotion.desk.DeskTyping.active > 0
 
 fun systemDark(context: Context): Boolean =
     context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -287,21 +338,22 @@ fun revealLibraryFolder(path: String) {}
 
 fun revealFolderLabel(): String = ""
 
-internal const val CAPTION_MODEL_NAME = "ggml-base-q5_1.bin"
-internal const val CAPTION_MODEL_BYTES = 59_707_625L
+internal const val CAPTION_MODEL_NAME = "ggml-small-q8_0.bin"
+internal const val CAPTION_MODEL_BYTES = 264_464_607L
 internal fun loadCaptionLibrary() {
-    val fast = runCatching { app.absentmotion.engine.NativeEngine.fastCaptionCpu() }
-        .getOrElse { fastCaptionCpu(runCatching { java.io.File("/proc/cpuinfo").readText() }.getOrDefault("")) }
-    android.util.Log.i("AMCaptions", "caption library " + loadCaptionLibrary(fast, System::loadLibrary))
+    val level = runCatching { app.absentmotion.engine.NativeEngine.captionCpuLevel() }
+        .getOrElse { captionCpuLevel(runCatching { java.io.File("/proc/cpuinfo").readText() }.getOrDefault("")) }
+    android.util.Log.i("AMCaptions", "caption library " + loadCaptionLibrary(level, System::loadLibrary))
 }
-internal fun loadCaptionLibrary(fast: Boolean, load: (String) -> Unit): String {
-    if (fast) try { load("whisper_jni_fast"); return "whisper_jni_fast" } catch (_: UnsatisfiedLinkError) {}
+internal fun loadCaptionLibrary(level: Int, load: (String) -> Unit): String {
+    for (name in listOf("whisper_jni_i8", "whisper_jni_fast").takeLast(level.coerceIn(0, 2))) try { load(name); return name } catch (_: UnsatisfiedLinkError) {}
     load("whisper_jni")
     return "whisper_jni"
 }
-internal fun fastCaptionCpu(cpuinfo: String): Boolean {
+internal fun captionCpuLevel(cpuinfo: String): Int {
     val cores = cpuinfo.lineSequence().filter { it.startsWith("Features") }.map { it.substringAfter(':').trim().split(Regex("\\s+")).toSet() }.toList()
-    return cores.isNotEmpty() && cores.all { it.containsAll(listOf("asimddp", "asimdhp", "fphp", "atomics", "asimdrdm", "crc32")) }
+    if (cores.isEmpty() || !cores.all { it.containsAll(listOf("asimddp", "asimdhp", "fphp", "atomics", "asimdrdm", "crc32")) }) return 0
+    return if (cores.all { "i8mm" in it }) 2 else 1
 }
 internal fun captionTextHeight(fonts: app.absentmotion.fonts.FontLibrary, text: String, font: String, size: Float, wrap: Int): Float {
     val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = size * 3f; typeface = fonts.typeface(font) }
@@ -415,9 +467,11 @@ private val effectStills = object : android.util.LruCache<String, android.graphi
 @androidx.compose.runtime.Composable
 fun EffectPicture(catalog: app.absentmotion.effects.EffectCatalog, path: String?, scale: androidx.compose.ui.layout.ContentScale) {
     val cached = androidx.compose.runtime.remember(path) { path?.let(effectStills::get) }
-    val drawable by androidx.compose.runtime.produceState<android.graphics.drawable.Drawable?>(null, catalog, path) {
-        if (cached == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { catalog.drawable(path) }
-            ?.also { if (path != null && it is android.graphics.drawable.BitmapDrawable) effectStills.put(path, it) }
+    val drawable by key(path) {
+        androidx.compose.runtime.produceState<android.graphics.drawable.Drawable?>(null, catalog) {
+            if (cached == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { catalog.drawable(path) }
+                ?.also { if (path != null && it is android.graphics.drawable.BitmapDrawable) effectStills.put(path, it) }
+        }
     }
     androidx.compose.runtime.DisposableEffect(drawable) {
         val shown = drawable
@@ -545,7 +599,7 @@ fun forgetFolder(context: android.content.Context, folder: String) {
 }
 
 @androidx.compose.runtime.Composable
-fun rememberFolderPicker(start: String?, onPicked: (String) -> Unit): () -> Unit {
+fun rememberFolderPicker(start: String?, title: String, onPicked: (String) -> Unit): () -> Unit {
     val context = androidx.compose.ui.platform.LocalContext.current
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {

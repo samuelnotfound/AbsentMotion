@@ -45,9 +45,12 @@ class ColourKeyImportTest {
 
     @Test fun hueShiftTurnsColoursAroundKeepingVideoBrightness() {
         val e = migrate("effects.hueshift", "hue" to "120")
-        close(-120f, e.number("hue"))
-        close(2f, e.number("style"))
-        close(1f, e.number("saturation"))
+        assertEquals("absent.hueshift", e["id"])
+        close(120f, e.number("hue"))
+        val sv = migrate("effects.satvib", "saturation" to "-0.5", "vib" to "1.5")
+        assertEquals("absent.saturationvibrance", sv["id"])
+        close(-0.5f, sv.number("saturation"))
+        close(1.5f, sv.number("vibrance"))
     }
 
     @Test fun colorTintBecomesColorizeKeepingBrightness() {
@@ -109,29 +112,36 @@ class ColourKeyImportTest {
         assertFalse(old.children.any { it["name"] == "high" })
     }
 
+    @Test fun strokeColorImportsAsItsOwnEffect() {
+        val e = migrate("effects.drawing.strokecolor", "color" to "#ff112233")
+        assertEquals("absent.strokecolor", e["id"])
+        assertEquals("#ff112233", e.text("color"))
+        assertTrue(result("effects.drawing.strokecolor", "color" to "#ff112233").dropped.isEmpty())
+    }
+
     @Test fun keysAndColourMapsGetTheirImportOnlyChoices() {
         val chroma = migrate("effects.chromakey")
         close(0f, chroma.number("tolerance"))
         close(0f, chroma.number("softness"))
-        val spectral = migrate("spectralmap", "saturation" to "0.25")
-        close(1f, spectral.number("style"))
-        close(1.5f, spectral.number("saturation"))
-        assertEquals(listOf("#ff0000ff", "#ff00ff00", "#ffff0000"), listOf("color1", "color2", "color3").map { spectral.text(it) })
+        val spectral = migrate("spectralmap", "saturation" to "0.25", "squeeze" to "0.31")
+        assertEquals("absent.spectralmap", spectral["id"])
+        close(0.25f, spectral.number("saturation"))
+        close(0.31f, spectral.number("squeeze"))
         val spot = migrate("spotcolor")
         close(1f, spot.number("grey"))
         close(2f, spot.number("choke"))
         val spot2 = migrate("spotcolor2", "saturation" to "0.25", "choke" to "8.75")
         close(1f, spot2.number("grey"))
-        close(1f, spot2.number("saturation"))
+        close(0.25f, spot2.number("sat"))
         close(8.75f, spot2.number("choke"))
         val replace = migrate("replacecolor")
         close(1f, replace.number("match"))
         close(2f, replace.number("choke"))
-        close(0f, replace.number("threshold"))
-        close(0f, replace.number("feather"))
+        close(0f, replace.number("tolerance"))
+        close(0f, replace.number("softness"))
         val swap = migrate("replacecolor", "threshold" to "1.1875", "feather" to "0.6875", "lockLuminance" to "true")
-        close(1.1875f * 0.4f, swap.number("threshold"))
-        close(0.6875f * 0.5f, swap.number("feather"))
+        close(1.1875f, swap.number("tolerance"))
+        close(0.6875f, swap.number("softness"))
         close(2f, swap.number("choke"))
         assertEquals("true", swap.text("lockLuminance"))
     }

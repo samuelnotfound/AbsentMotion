@@ -35,7 +35,20 @@ class GoogleFontsTest {
         assertEquals(300, GoogleFamily("X", 1, setOf(100, 300), emptySet()).regular.weight)
     }
 
-    @Test fun importedThenAppThenDeviceThenGoogleWithoutDuplicates() {
+    @Test fun aStyleGoogleLacksFallsBackToTheNearestOne() {
+        val anton = GoogleFamily("Anton", 3, setOf(400), emptySet())
+        assertEquals(FontName("googlefonts", "Anton", 400), anton.nearest(700, false))
+        assertEquals(FontName("googlefonts", "Anton", 400), anton.nearest(400, true))
+        val oswald = GoogleFamily("Oswald", 1, setOf(200, 300, 400, 500, 600, 700), emptySet())
+        assertEquals(700, oswald.nearest(900, false)!!.weight)
+        val lora = GoogleFamily("Lora", 2, setOf(400, 700), setOf(400, 700))
+        assertEquals(FontName("googlefonts", "Lora", 700, true), lora.nearest(800, true))
+        assertEquals(FontName("googlefonts", "Lora", 700), lora.nearest(600, false))
+        assertEquals(FontName("googlefonts", "X", 400, true), GoogleFamily("X", 1, emptySet(), setOf(400)).nearest(700, false))
+        assertEquals(null, GoogleFamily("X", 1, emptySet(), emptySet()).nearest(400, false))
+    }
+
+    @Test fun importedThenInstalledThenAppThenGoogleWithoutDuplicates() {
         val google = GoogleFonts.parse(list)
         val result = GoogleFonts.arrange(listOf(entry("Zilla.ttf", 100)), FontCatalog.entries.filter { it.name.family == "Roboto" }.take(1),
             listOf(entry("Dancing Script"), entry("Roboto")), google, "", FontSource.All)
@@ -46,7 +59,7 @@ class GoogleFontsTest {
         assertEquals(listOf("Zilla Slab"), searched.google.map { it.family })
         val all = GoogleFonts.arrange(listOf(FontEntry(FontName("imported", "Rob.ttf"), 100, emptySet())), FontCatalog.entries.filter { it.name.family == "Roboto" }.take(1),
             listOf(entry("Dancing Script"), entry("Roboto")), google, "r", FontSource.All)
-        assertEquals(listOf("Rob.ttf", "Roboto", "Dancing Script"), all.local.map { it.name.family })
+        assertEquals(listOf("Rob.ttf", "Dancing Script", "Roboto"), all.local.map { it.name.family })
         assertEquals(listOf("Lobster"), all.google.map { it.family })
         assertTrue(all.google.none { it.family == "Roboto" || it.family == "Dancing Script" })
     }

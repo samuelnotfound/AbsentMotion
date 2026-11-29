@@ -39,6 +39,7 @@ import app.absentmotion.effects.AddedEffectStore
 import app.absentmotion.effects.EffectCatalog
 import app.absentmotion.effects.EffectDefinition
 import app.absentmotion.effects.readAddedEffectUri
+import app.absentmotion.effects.withPictures
 import app.absentmotion.engine.EngineThread
 import app.absentmotion.export.formatBytes
 import app.absentmotion.i18n.UiText
@@ -125,25 +126,30 @@ internal class AddedEffectImport(private val context: Context, private val getEn
         present(withContext(Dispatchers.IO) { uris.mapNotNull { readAddedEffectUri(context, it, fromPicker = true) } })
     }
 
-    suspend fun pickCommunity(file: File, item: CommunityItem) {
-        val entries = withContext(Dispatchers.IO) {
+    suspend fun pickCommunity(file: File, item: CommunityItem, only: Set<String>? = null) {
+        val all = withContext(Dispatchers.IO) {
             runCatching {
-                file.inputStream().use { readAddedEffectEntries(item.file.substringAfterLast('/'), it, context.cacheDir) }
+                file.inputStream().use { readAddedEffectEntries(item.file.substringAfterLast('/'), it, context.cacheDir, item.official) }
             }.getOrElse { listOf(item.title.ifBlank { item.name } to Result.failure(it)) }
         }
+        val entries = if (only == null) all else all.filter { it.second.getOrNull()?.definition?.key in only }
         val source = AddedEffectSource(item.name, item.sha256)
         val rejected = entries.filter { it.second.isFailure }.map { it.first }
-        present(entries.map { (_, effect) -> effect.map { listOf(it.from(source)) } }, skipped(rejected))
+        present(entries.map { (_, effect) -> effect.map { listOf(it.from(source)) } }, skipped(rejected), communityPictures(item))
     }
 
-    suspend fun present(files: List<Result<List<AddedEffect>>>, problem: UiText? = null) = imports.withLock {
+    private suspend fun communityPictures(item: CommunityItem) = withContext(Dispatchers.IO) {
+        runCatching { CommunityClient(context.cacheDir).effectPictures(item) }.getOrDefault(emptyMap())
+    }
+
+    suspend fun present(files: List<Result<List<AddedEffect>>>, problem: UiText? = null, pictures: Map<String, Pair<ByteArray?, ByteArray?>> = emptyMap()) = imports.withLock {
         if (files.isEmpty()) return@withLock
         val effects = files.flatMap { it.getOrNull().orEmpty() }
         busy = true
         try {
             if (effects.isNotEmpty()) {
                 engine.awaitEffects()
-                previews = previews + preview(effects)
+                previews = previews + preview(effects, pictures.filterValues { it.first != null }.keys).withPictures(pictures)
             }
             if (files.any { it.isFailure }) error = problem ?: txt(R.string.added_effect_bad_file)
         } finally {
@@ -165,6 +171,11 @@ internal class AddedEffectImport(private val context: Context, private val getEn
         error = null
         try {
             if (installWorking(working)) {
+                for (preview in working) preview.effect.json.optJSONObject("source")?.let { source ->
+                    val pack = source.optString("pack")
+                    val sha = source.optString("sha256")
+                    if (pack.isNotEmpty() && sha.isNotEmpty()) app.absentmotion.library.PackUpdates.remember(context, pack, sha)
+                }
                 previews = emptyList()
                 val missing = projectPrompt as? ProjectEffectPrompt.Missing
                 if (missing != null) {
@@ -291,7 +302,7 @@ internal class AddedEffectImport(private val context: Context, private val getEn
             val source = AddedEffectSource(item.name, item.sha256)
             val entries = withContext(Dispatchers.IO) {
                 runCatching {
-                    file.inputStream().use { readAddedEffectEntries(item.file.substringAfterLast('/'), it, context.cacheDir) }
+                    file.inputStream().use { readAddedEffectEntries(item.file.substringAfterLast('/'), it, context.cacheDir, item.official) }
                 }.getOrElse {
                     return@withContext listOf(label to Result.failure<AddedEffect>(it))
                 }.map { (name, effect) -> name to effect.map { it.from(source) } }
@@ -301,8 +312,9 @@ internal class AddedEffectImport(private val context: Context, private val getEn
                 ask(ProjectEffectPrompt.Notice(listOf(packMessage(label, R.string.added_effect_community_unavailable))))
                 continue
             }
+            val pictures = communityPictures(item)
             while (true) {
-                val failures = saveEntries(entries)
+                val failures = saveEntries(entries, pictures)
                 if (failures.isEmpty()) break
                 val retry = failures.any { it.id == R.string.added_effect_save_failed }
                 val answer = ask(ProjectEffectPrompt.Notice(failures, retry = retry, canOpen = retry))
@@ -361,11 +373,11 @@ internal class AddedEffectImport(private val context: Context, private val getEn
         }
     }
 
-    private suspend fun saveEntries(entries: List<Pair<String, Result<AddedEffect>>>): List<UiText> = imports.withLock {
+    private suspend fun saveEntries(entries: List<Pair<String, Result<AddedEffect>>>, pictures: Map<String, Pair<ByteArray?, ByteArray?>> = emptyMap()): List<UiText> = imports.withLock {
         projectPrompt = ProjectEffectPrompt.Progress(txt(R.string.community_adding), cancellable = false)
         try {
             val candidates = entries.mapNotNull { (_, entry) -> entry.getOrNull()?.takeIf(::isNewer) }
-            val tested = preview(candidates)
+            val tested = preview(candidates, pictures.filterValues { it.first != null }.keys).withPictures(pictures)
             val broken = tested.filterNot { it.works }.map { it.effect.definition.name }.distinct()
             val rejected = entries.filter { it.second.isFailure }.map { it.first }.distinct()
             val working = tested.filter { it.works }.groupBy { it.effect.definition.id }
@@ -381,8 +393,8 @@ internal class AddedEffectImport(private val context: Context, private val getEn
         }
     }
 
-    private suspend fun preview(effects: List<AddedEffect>): List<AddedEffectPreview> = try {
-        engine.previewAddedEffects(context, effects)
+    private suspend fun preview(effects: List<AddedEffect>, pictured: Set<String> = emptySet()): List<AddedEffectPreview> = try {
+        engine.previewAddedEffects(context, effects, pictured)
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {

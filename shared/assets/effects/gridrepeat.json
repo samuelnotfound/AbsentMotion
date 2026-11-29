@@ -80,7 +80,8 @@
    "id": "fillColor",
    "label": "Fill Color",
    "type": "color",
-   "default": "#ffffff"
+   "default": "#2d1ef6",
+   "legacyDefault": "#ffffff"
   },
   {
    "id": "fillAmount",
@@ -221,6 +222,21 @@
    "when": {
     "style": [
      0
+    ]
+   }
+  },
+  {
+   "id": "alight",
+   "label": "Layout",
+   "type": "choice",
+   "default": 0,
+   "options": [
+    "Classic",
+    "Standard"
+   ],
+   "when": {
+    "alight": [
+     2
     ]
    }
   }

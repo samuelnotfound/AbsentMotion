@@ -6,7 +6,7 @@ import app.absentmotion.pc.engine.DesktopNative
 class NativeEngine(backend: Backend = Backend.GANESH) : AutoCloseable {
     enum class Backend { GRAPHITE, GANESH, GL }
 
-    private var handle = DesktopNative.create()
+    private var handle = GpuGuard.create()
     val failed: Boolean get() = false
     val info: String get() = "{\"backend\":\"desktop\"}"
     val displayTiming: Boolean get() = false
@@ -91,7 +91,7 @@ class NativeEngine(backend: Backend = Backend.GANESH) : AutoCloseable {
         fun ease(easing: String, us: FloatArray): FloatArray = FloatArray(us.size) { ease(easing, us[it]) }
         fun ease(easing: String, u: Float): Float = if (easing.isEmpty()) u else DesktopNative.ease(easing, u)
         fun blipTimes(text: String, speed: Float, pause: Float, every: Int): FloatArray = DesktopNative.blipTimes(text, speed, pause, every)
-        fun fastCaptionCpu(): Boolean = false
+        fun captionCpuLevel(): Int = 0
         fun shapeOutline(scene: String, t: Float, rounded: Boolean): String? = DesktopNative.shapeOutline(scene, t, rounded)
     }
 }

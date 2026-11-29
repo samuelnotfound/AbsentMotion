@@ -10,12 +10,111 @@
   "move": "Mouvement",
   "new": "Nouveau",
   "noise": "Bruit",
+  "opacity": "Opacité",
   "other": "Autre",
+  "procedural": "Procédural",
   "repeat": "Répétition",
   "stylize": "Stylisation",
   "text": "Texte"
  },
  "effects": {
+  "advancedchromakey": {
+   "description": "Retire jusqu'à quatre couleurs à la fois. Chaque couleur peut être retirée (Exclure) ou protégée des autres clés (Inclure), avec son propre seuil, son contour progressif et sa sensibilité à la luminance. Afficher le masque montre en rouge ce qui est gardé.",
+   "name": "Incrustation avancée",
+   "params": {
+    "c1active": {
+     "label": "Couleur 1"
+    },
+    "c1color": {
+     "label": "Couleur"
+    },
+    "c1feather": {
+     "label": "Contour progressif"
+    },
+    "c1luma": {
+     "label": "Sensibilité à la luminance"
+    },
+    "c1mode": {
+     "label": "Mode",
+     "options": [
+      "Exclure",
+      "Inclure"
+     ]
+    },
+    "c1threshold": {
+     "label": "Seuil"
+    },
+    "c2active": {
+     "label": "Couleur 2"
+    },
+    "c2color": {
+     "label": "Couleur"
+    },
+    "c2feather": {
+     "label": "Contour progressif"
+    },
+    "c2luma": {
+     "label": "Sensibilité à la luminance"
+    },
+    "c2mode": {
+     "label": "Mode",
+     "options": [
+      "Exclure",
+      "Inclure"
+     ]
+    },
+    "c2threshold": {
+     "label": "Seuil"
+    },
+    "c3active": {
+     "label": "Couleur 3"
+    },
+    "c3color": {
+     "label": "Couleur"
+    },
+    "c3feather": {
+     "label": "Contour progressif"
+    },
+    "c3luma": {
+     "label": "Sensibilité à la luminance"
+    },
+    "c3mode": {
+     "label": "Mode",
+     "options": [
+      "Exclure",
+      "Inclure"
+     ]
+    },
+    "c3threshold": {
+     "label": "Seuil"
+    },
+    "c4active": {
+     "label": "Couleur 4"
+    },
+    "c4color": {
+     "label": "Couleur"
+    },
+    "c4feather": {
+     "label": "Contour progressif"
+    },
+    "c4luma": {
+     "label": "Sensibilité à la luminance"
+    },
+    "c4mode": {
+     "label": "Mode",
+     "options": [
+      "Exclure",
+      "Inclure"
+     ]
+    },
+    "c4threshold": {
+     "label": "Seuil"
+    },
+    "showMask": {
+     "label": "Afficher le masque"
+    }
+   }
+  },
   "ascii": {
    "description": "Transforme le calque en dessin composé de lettres et de symboles : les zones claires utilisent des caractères plus denses. Taille définit la largeur de chaque caractère sur le calque, afin qu’ils se déplacent, pivotent et changent d’échelle avec lui. Couleur conserve les couleurs de l’image ou utilise une couleur unique, et Lignes de contour dessine les contours avec les caractères | - / et \\.",
    "name": "ASCII",
@@ -107,6 +206,13 @@
     "slack": {
      "label": "Souplesse"
     },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
     "zshake": {
      "label": "Secousse Z"
     }
@@ -120,7 +226,7 @@
      "label": "Limiter au calque"
     },
     "mix": {
-     "label": "Mélange"
+     "label": "Remplissage"
     },
     "spill": {
      "label": "Effets hors du calque"
@@ -625,12 +731,75 @@
       "Centre",
       "Coin"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
+    },
+    "faceStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "lightStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    }
+   }
+  },
+  "boxblur": {
+   "description": "Floute le calque en faisant la moyenne d'un carré régulier de pixels voisins. L'intensité règle la portée du flou ; le flou gaussien est plus doux.",
+   "name": "Flou en boîte",
+   "params": {
+    "iterations": {
+     "label": "Itérations"
+    },
+    "scale": {
+     "label": "Échelle"
+    },
+    "shape": {
+     "label": "Forme",
+     "options": [
+      "Douce",
+      "Carrée",
+      "Moyenne rapide"
+     ]
+    },
+    "strength": {
+     "label": "Intensité"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
   "brightnesscontrast": {
+   "aliases": [
+    "Luminosité et contraste"
+   ],
    "description": "Ajuste la luminosité et le contraste de l’image.",
-   "name": "Luminosité et contraste",
+   "name": "Luminosité / contraste",
    "params": {
     "brightness": {
      "label": "Luminosité"
@@ -743,49 +912,49 @@
     "a": {
      "label": "A",
      "options": [
-      "Rouge",
-      "Vert",
-      "Bleu",
-      "Alpha",
-      "Luminance",
-      "Zéro",
-      "Maximum"
+      "R",
+      "G",
+      "B",
+      "A",
+      "Y",
+      "0",
+      "1"
      ]
     },
     "b": {
      "label": "B",
      "options": [
-      "Rouge",
-      "Vert",
-      "Bleu",
-      "Alpha",
-      "Luminance",
-      "Zéro",
-      "Maximum"
+      "R",
+      "G",
+      "B",
+      "A",
+      "Y",
+      "0",
+      "1"
      ]
     },
     "g": {
      "label": "G",
      "options": [
-      "Rouge",
-      "Vert",
-      "Bleu",
-      "Alpha",
-      "Luminance",
-      "Zéro",
-      "Maximum"
+      "R",
+      "G",
+      "B",
+      "A",
+      "Y",
+      "0",
+      "1"
      ]
     },
     "r": {
      "label": "R",
      "options": [
-      "Rouge",
-      "Vert",
-      "Bleu",
-      "Alpha",
-      "Luminance",
-      "Zéro",
-      "Maximum"
+      "R",
+      "G",
+      "B",
+      "A",
+      "Y",
+      "0",
+      "1"
      ]
     }
    }
@@ -797,49 +966,49 @@
     "a": {
      "label": "A",
      "options": [
-      "Teinte",
-      "Saturation",
-      "Valeur",
-      "Alpha",
-      "Luminance",
-      "Zéro",
-      "Maximum"
+      "H",
+      "S",
+      "V",
+      "A",
+      "Y",
+      "0",
+      "1"
      ]
     },
     "h": {
      "label": "H",
      "options": [
-      "Teinte",
-      "Saturation",
-      "Valeur",
-      "Alpha",
-      "Luminance",
-      "Zéro",
-      "Maximum"
+      "H",
+      "S",
+      "V",
+      "A",
+      "Y",
+      "0",
+      "1"
      ]
     },
     "s": {
      "label": "S",
      "options": [
-      "Teinte",
-      "Saturation",
-      "Valeur",
-      "Alpha",
-      "Luminance",
-      "Zéro",
-      "Maximum"
+      "H",
+      "S",
+      "V",
+      "A",
+      "Y",
+      "0",
+      "1"
      ]
     },
     "v": {
      "label": "V",
      "options": [
-      "Teinte",
-      "Saturation",
-      "Valeur",
-      "Alpha",
-      "Luminance",
-      "Zéro",
-      "Maximum"
+      "H",
+      "S",
+      "V",
+      "A",
+      "Y",
+      "0",
+      "1"
      ]
     }
    }
@@ -854,7 +1023,7 @@
     "color": {
      "label": "Couleur"
     },
-    "count": {
+    "cells": {
      "label": "Nombre"
     },
     "offset": {
@@ -918,6 +1087,13 @@
       "Linéaire",
       "Rayons"
      ]
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -948,6 +1124,13 @@
      "options": [
       "Calque",
       "Écran"
+     ]
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
      ]
     }
    }
@@ -1012,6 +1195,13 @@
      "options": [
       "Classique",
       "Net"
+     ]
+    },
+    "alight": {
+     "label": "Disposition",
+     "options": [
+      "Classique",
+      "Standard"
      ]
     }
    }
@@ -1082,8 +1272,11 @@
    }
   },
   "colorwheels": {
+   "aliases": [
+    "Lift Gamma Gain"
+   ],
    "description": "Roues chromatiques pour les ombres (lift), les tons moyens (gamma) et les hautes lumières (gain) : réglez la teinte, son intensité et son niveau. Le décalage modifie tous les tons. Le style Selon la luminosité pondère chaque roue selon la luminosité du pixel.",
-   "name": "Lift Gamma Gain",
+   "name": "Réglage fin des couleurs",
    "params": {
     "gainAmount": {
      "label": "Intensité du gain"
@@ -1255,6 +1448,13 @@
       "Classique",
       "Empilé"
      ]
+    },
+    "alight": {
+     "label": "Disposition",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -1418,6 +1618,22 @@
       "Classique",
       "Standard"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    }
   },
@@ -1517,6 +1733,22 @@
       "Classique",
       "Standard"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    }
   },
@@ -1546,6 +1778,13 @@
     },
     "stretch": {
      "label": "Étirement"
+    },
+    "edgeStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -1641,6 +1880,22 @@
       "Centre",
       "Coin"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    }
   },
@@ -1662,6 +1917,13 @@
     },
     "threshold": {
      "label": "Seuil"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -1740,6 +2002,22 @@
     },
     "vibrance": {
      "label": "Vibrance"
+    },
+    "exposure": {
+     "label": "Exposition"
+    },
+    "threshold": {
+     "label": "Seuil"
+    },
+    "knee": {
+     "label": "Douceur du seuil"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -1905,10 +2183,10 @@
     "phase": {
      "label": "Phase"
     },
-    "radius": {
+    "dotRadius": {
      "label": "Rayon"
     },
-    "scale": {
+    "zoom": {
      "label": "Échelle"
     },
     "seed": {
@@ -1928,6 +2206,13 @@
     },
     "start": {
      "label": "Début"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -1980,11 +2265,11 @@
     "alpha": {
      "label": "Alpha"
     },
-    "composite": {
+    "mode": {
      "label": "Composition",
      "options": [
-      "Derrière",
-      "Au-dessus"
+      "Au-dessus",
+      "Derrière"
      ]
     },
     "count": {
@@ -2003,8 +2288,11 @@
    }
   },
   "edgedetect": {
+   "aliases": [
+    "Détection des contours"
+   ],
    "description": "Des lignes claires là où l’image change, sombres ailleurs. Encre trace des lignes sombres sur du blanc ; Couleur garde les couleurs de l'image sur les bords.",
-   "name": "Détection des contours",
+   "name": "Tracé des contours",
    "params": {
     "strength": {
      "label": "Intensité"
@@ -2254,6 +2542,22 @@
       "Centre",
       "Coin"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    }
   },
@@ -2317,6 +2621,13 @@
     "span": {
      "label": "Longueur"
     },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
     "to": {
      "label": "Fin"
     },
@@ -2329,8 +2640,11 @@
    }
   },
   "exposure": {
+   "aliases": [
+    "Exposition"
+   ],
    "description": "Simule l’exposition photographique avec des valeurs d’exposition, un décalage et une correction gamma. Éclaircir les parties transparentes permet aux pixels partiellement transparents, comme un bord flou, de devenir plus lumineux que le blanc.",
-   "name": "Exposition",
+   "name": "Exposition / gamma",
    "params": {
     "gamma": {
      "label": "Gamma"
@@ -2343,6 +2657,24 @@
     },
     "stops": {
      "label": "Valeurs d’exposition"
+    }
+   }
+  },
+  "facetrack": {
+   "aliases": [
+    "Mouvement du visage"
+   ],
+   "description": "Mouvement du visage pour les calques vidéo : la vidéo se déplace et zoome pour que le visage choisi reste au même endroit de l’image. Touchez Choisir un visage, puis touchez un visage dans l’aperçu. Le visage est suivi une seule fois dans tout le clip et le résultat est conservé : l’aperçu et l’export l’utilisent tout de suite. Zoom règle la taille du visage (100 % correspond à sa taille au moment du choix), Position indique où il reste dans l’image et Lissage rend le mouvement plus stable.",
+   "name": "Suivi du visage",
+   "params": {
+    "position": {
+     "label": "Position"
+    },
+    "smoothing": {
+     "label": "Lissage"
+    },
+    "zoom": {
+     "label": "Zoom"
     }
    }
   },
@@ -2369,7 +2701,7 @@
    "description": "Adoucit les bords alpha du calque en les faisant apparaître depuis le contour. Plus d’Itérations donnent un fondu plus doux et plus profond. Style Classique : Vers l’intérieur crée un fondu à l’intérieur du contour existant ; Flou alpha étend aussi le bord adouci à l’extérieur.",
    "name": "Contour progressif",
    "params": {
-    "blur": {
+    "strength": {
      "label": "Intensité"
     },
     "mode": {
@@ -2416,6 +2748,13 @@
     "edgeStrength": {
      "label": "Intensité des contours"
     },
+    "edgeStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
     "feather": {
      "label": "Contour progressif"
     },
@@ -2440,18 +2779,18 @@
     "scanStrength": {
      "label": "Intensité des lignes de balayage"
     },
-    "tint": {
-     "label": "Teinte"
-    },
-    "tintColor": {
-     "label": "Couleur de teinte"
-    },
     "style": {
      "label": "Style",
      "options": [
       "Classique",
       "Standard"
      ]
+    },
+    "tint": {
+     "label": "Teinte"
+    },
+    "tintColor": {
+     "label": "Couleur de teinte"
     }
    }
   },
@@ -2488,6 +2827,13 @@
      "options": [
       "Clignotement",
       "Régulier"
+     ]
+    },
+    "wave": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
      ]
     }
    }
@@ -2595,11 +2941,21 @@
       "Centre",
       "Coin"
      ]
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
     }
    }
   },
   "fontweight": {
-   "description": "Règle l’épaisseur des lettres, de fine à grasse, et peut être animé avec des images clés. Fonctionne avec les polices variables, qui regroupent toutes les graisses dans un fichier : Raleway, Quicksand, Comfortaa, Lora, Bitter, Orbitron, Playfair Display et Dancing Script dans la liste des polices, ou une police variable importée. Les polices à graisses fixes conservent leur aspect.",
+   "description": "Règle l’épaisseur des lettres, de fine à grasse, et peut être animé avec des images clés. Fonctionne avec les polices variables, qui regroupent toutes les graisses dans un fichier : Roboto, Raleway, Quicksand, Comfortaa, Lora, Bitter, Orbitron, Playfair Display et Dancing Script dans la liste des polices, ou une police variable importée. Les polices à graisses fixes conservent leur aspect.",
    "name": "Graisse de police",
    "params": {
     "weight": {
@@ -2608,6 +2964,9 @@
    }
   },
   "fourcolor": {
+   "aliases": [
+    "Dégradé à quatre couleurs"
+   ],
    "description": "Mélange quatre couleurs placées en quatre points sur le calque (en pixels depuis son centre).",
    "name": "Dégradé à quatre couleurs",
    "params": {
@@ -2848,6 +3207,18 @@
     }
    }
   },
+  "gaussianblur": {
+   "description": "Un flou lisse et doux. L'intensité règle sa portée.",
+   "name": "Flou gaussien",
+   "params": {
+    "scale": {
+     "label": "Échelle"
+    },
+    "strength": {
+     "label": "Intensité"
+    }
+   }
+  },
   "glass": {
    "description": "Transforme la forme du calque en verre biseauté qui déforme les calques situés derrière, avec un reflet le long du bord. Avec Lumière sur Douce, le calque s’affiche selon le Remplissage et Couleur éclaire le verre, surtout le long du bord intérieur du biseau tourné vers la lumière.",
    "name": "Verre",
@@ -2876,6 +3247,13 @@
     },
     "refraction": {
      "label": "Réfraction"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     },
     "tint": {
      "label": "Teinte"
@@ -2931,14 +3309,26 @@
    }
   },
   "glowscan": {
-   "description": "Floute et éclaire les parties du calque comprises dans une plage de luminosité ; animez Position pour déplacer la lueur des ombres aux hautes lumières.",
+   "description": "Trace un contour lumineux là où la luminosité de l'image franchit le seuil, comme un balayage de contours.",
    "name": "Balayage lumineux",
    "params": {
+    "alpha": {
+     "label": "Alpha"
+    },
+    "blend": {
+     "label": "Fusion"
+    },
     "blur": {
      "label": "Flou"
     },
     "color": {
      "label": "Couleur de la lueur"
+    },
+    "feather": {
+     "label": "Contour progressif"
+    },
+    "fill": {
+     "label": "Remplissage"
     },
     "intensity": {
      "label": "Intensité"
@@ -2946,11 +3336,30 @@
     "position": {
      "label": "Position"
     },
+    "radius": {
+     "label": "Rayon"
+    },
     "show": {
      "label": "Afficher uniquement la plage"
     },
+    "smoothing": {
+     "label": "Lissage"
+    },
     "softness": {
      "label": "Adoucissement"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "threshold": {
+     "label": "Seuil"
+    },
+    "tint": {
+     "label": "Couleur"
     },
     "width": {
      "label": "Largeur"
@@ -2994,6 +3403,9 @@
       "Dégradé",
       "Spectre"
      ]
+    },
+    "squeeze": {
+     "label": "Pincement"
     }
    }
   },
@@ -3185,6 +3597,13 @@
       "Classique",
       "Standard"
      ]
+    },
+    "alight": {
+     "label": "Disposition",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -3219,8 +3638,11 @@
    }
   },
   "halftone": {
+   "aliases": [
+    "Demi-teinte"
+   ],
    "description": "Des points imprimés qui grossissent dans les zones sombres de l’image.",
-   "name": "Demi-teinte",
+   "name": "Trame de points",
    "params": {
     "angle": {
      "label": "Angle"
@@ -3230,6 +3652,13 @@
     },
     "colored": {
      "label": "Points en couleur"
+    },
+    "edgeStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     },
     "ink": {
      "label": "Couleur des points"
@@ -3276,6 +3705,13 @@
      "label": "Intensité"
     },
     "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "edgeStyle": {
      "label": "Style",
      "options": [
       "Classique",
@@ -3383,6 +3819,22 @@
       "Classique",
       "Standard"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    }
   },
@@ -3407,6 +3859,13 @@
     },
     "seed": {
      "label": "Graine"
+    },
+    "edgeStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -3465,6 +3924,19 @@
     },
     "stretch": {
      "label": "Étirement"
+    },
+    "lineWidth": {
+     "label": "Épaisseur du trait"
+    },
+    "feather": {
+     "label": "Contour progressif"
+    },
+    "edgeStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -3526,6 +3998,14 @@
     },
     "stretch": {
      "label": "Étirement"
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard",
+      "Image"
+     ]
     }
    }
   },
@@ -3621,10 +4101,29 @@
       "Centre",
       "Coin"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    }
   },
   "highlightshadow": {
+   "aliases": [
+    "Hautes lumières et ombres"
+   ],
    "description": "Récupère ou renforce les hautes lumières et éclaircit ou approfondit les ombres selon la luminosité de chaque pixel.",
    "name": "Hautes lumières et ombres",
    "params": {
@@ -3751,6 +4250,22 @@
       "Classique",
       "Standard"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    }
   },
@@ -3885,12 +4400,31 @@
     }
    }
   },
+  "hueshift": {
+   "description": "Fait tourner chaque couleur du même angle sur la roue chromatique en gardant la luminosité.",
+   "name": "Décalage de teinte",
+   "params": {
+    "hue": {
+     "label": "Décalage de teinte"
+    }
+   }
+  },
   "innerblur": {
    "description": "Floute l’image dans le calque tout en gardant son contour net.",
    "name": "Flou intérieur",
    "params": {
     "blur": {
      "label": "Intensité"
+    },
+    "iterations": {
+     "label": "Itérations"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -3970,6 +4504,15 @@
     },
     "invert_alpha": {
      "label": "Inverser alpha"
+    },
+    "red": {
+     "label": "Rouge"
+    },
+    "green": {
+     "label": "Vert"
+    },
+    "blue": {
+     "label": "Bleu"
     }
    }
   },
@@ -4036,6 +4579,13 @@
     },
     "segments": {
      "label": "Segments"
+    },
+    "edgeStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -4061,13 +4611,34 @@
     },
     "sweep": {
      "label": "Angle"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
   "lensflare": {
-   "description": "Superpose à l’image une lumière vive entourée d’un halo.",
-   "name": "Éclat lumineux",
+   "aliases": [
+    "Éclat lumineux"
+   ],
+   "description": "Une lumière vive avec une étoile, un halo et des anneaux de reflets, posée sur l'image.",
+   "name": "Reflet d'objectif",
    "params": {
+    "alpha": {
+     "label": "Alpha"
+    },
+    "blendMode": {
+     "label": "Mode de fusion",
+     "options": [
+      "Normal",
+      "Produit",
+      "Superposition"
+     ]
+    },
     "brightness": {
      "label": "Luminosité"
     },
@@ -4077,8 +4648,24 @@
     "color": {
      "label": "Couleur"
     },
+    "points": {
+     "label": "Branches"
+    },
     "radius": {
      "label": "Rayon"
+    },
+    "shine": {
+     "label": "Brillance"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "importProfile": {
+     "label": "Profil d’importation"
     }
    }
   },
@@ -4243,6 +4830,13 @@
       "Classique",
       "Standard"
      ]
+    },
+    "alight": {
+     "label": "Disposition",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -4361,6 +4955,14 @@
      "options": [
       "Classique",
       "Standard"
+     ]
+    },
+    "weighting": {
+     "label": "Mode",
+     "options": [
+      "Classique",
+      "Luminance",
+      "RGB"
      ]
     }
    }
@@ -4678,6 +5280,25 @@
       "Centre",
       "Coin"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
+    },
+    "alHeight": {
+     "label": "Hauteur"
     }
    }
   },
@@ -4685,7 +5306,7 @@
    "description": "Décale l’image du calque en la faisant réapparaître sur les bords opposés de son cadre.",
    "name": "Décalage",
    "params": {
-    "feather": {
+    "seamFeather": {
      "label": "Contour progressif"
     },
     "mask": {
@@ -4693,6 +5314,13 @@
     },
     "offset": {
      "label": "Décalage"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -4777,12 +5405,12 @@
      "label": "Ambiance"
     },
     "amount": {
-     "label": "Rugosité"
+     "label": "Quantité"
     },
     "blend": {
      "label": "Fusion"
     },
-    "blur": {
+    "bevel": {
      "label": "Biseau"
     },
     "color": {
@@ -4804,7 +5432,7 @@
      "label": "Intensité"
     },
     "light": {
-     "label": "Couleur de la lumière"
+     "label": "Couleur"
     },
     "refraction": {
      "label": "Réfraction"
@@ -4813,7 +5441,7 @@
      "label": "Échantillons de lissage"
     },
     "scale": {
-     "label": "Échelle de rugosité"
+     "label": "Échelle"
     },
     "seed": {
      "label": "Graine"
@@ -4831,6 +5459,13 @@
     },
     "specularity": {
      "label": "Spécularité"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     },
     "useLuma": {
      "label": "Utiliser la luminance du calque"
@@ -4924,6 +5559,26 @@
       "Classique",
       "Standard"
      ]
+    },
+    "roll": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "space": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "rollAlpha": {
+     "label": "Alpha"
+    },
+    "frontShadow": {
+     "label": "Ombre avant"
     }
    }
   },
@@ -5283,6 +5938,16 @@
       "Classique",
       "Standard"
      ]
+    },
+    "edgeStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "saturation": {
+     "label": "Saturation"
     }
    }
   },
@@ -5401,6 +6066,18 @@
       "Classique",
       "Standard"
      ]
+    },
+    "angle": {
+     "label": "Angle"
+    },
+    "scale": {
+     "label": "Échelle"
+    },
+    "repeat": {
+     "label": "Répétition"
+    },
+    "mirror": {
+     "label": "Miroir"
     }
    }
   },
@@ -5411,26 +6088,26 @@
     "angle": {
      "label": "Angle"
     },
-    "angleChannel": {
-     "label": "Source de l’angle",
+    "phi": {
+     "label": "φ",
      "options": [
+      "Lum",
       "R",
       "G",
       "B",
-      "Luminance",
       "Alpha"
      ]
     },
     "center": {
      "label": "Centre"
     },
-    "distanceChannel": {
-     "label": "Source de la distance",
+    "rho": {
+     "label": "ρ",
      "options": [
+      "Lum",
       "R",
       "G",
       "B",
-      "Luminance",
       "Alpha"
      ]
     },
@@ -5661,6 +6338,22 @@
       "Centre",
       "Coin"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    }
   },
@@ -5697,7 +6390,7 @@
      "label": "Angle"
     },
     "center": {
-     "label": "Centre"
+     "label": "Position"
     },
     "color": {
      "label": "Couleur"
@@ -5707,6 +6400,13 @@
     },
     "width": {
      "label": "Largeur"
+    },
+    "alight": {
+     "label": "Disposition",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -5795,6 +6495,13 @@
     },
     "sweep": {
      "label": "Balayage"
+    },
+    "alight": {
+     "label": "Disposition",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -5815,7 +6522,7 @@
      "label": "Lumière"
     },
     "reach": {
-     "label": "Longueur"
+     "label": "Taille"
     },
     "fill": {
      "label": "Remplissage"
@@ -5842,8 +6549,8 @@
     "direction": {
      "label": "Direction",
      "options": [
-      "Sens horaire",
-      "Sens antihoraire",
+      "CW",
+      "CCW",
       "Les deux"
      ]
     },
@@ -5973,6 +6680,19 @@
     },
     "glossiness": {
      "label": "Netteté du reflet"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    },
    "shortcuts": {
@@ -6062,14 +6782,24 @@
    }
   },
   "reorient360": {
+   "aliases": [
+    "Réorientation de sphère 360°"
+   ],
    "description": "Fait tourner un calque panoramique à 360° dans sa sphère pour redresser l’horizon ou changer la direction de vue.",
-   "name": "Réorientation de sphère 360°",
+   "name": "Réorientation de sphère 360º",
    "params": {
     "pitch": {
      "label": "Tangage"
     },
     "roll": {
      "label": "Roulis"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     },
     "yaw": {
      "label": "Lacet"
@@ -6202,7 +6932,7 @@
     "choke": {
      "label": "Contraction"
     },
-    "feather": {
+    "softness": {
      "label": "Contour progressif"
     },
     "lockLuminance": {
@@ -6214,7 +6944,7 @@
     "target": {
      "label": "Nouvelle couleur"
     },
-    "threshold": {
+    "tolerance": {
      "label": "Seuil"
     },
     "match": {
@@ -6287,14 +7017,14 @@
       "B"
      ]
     },
-    "mode": {
+    "split": {
      "label": "Mode",
      "options": [
       "Clair",
       "Sombre",
       "Masque",
       "Luminance",
-      "Moyenne"
+      "Alpha luma"
      ]
     },
     "strength": {
@@ -6313,19 +7043,19 @@
    "description": "Dessine un ruban torsadé de largeur variable sur les parties opaques du calque ; animez la phase pour le faire défiler ou découpez-le dans le calque.",
    "name": "Ruban",
    "params": {
-    "angle": {
+    "tilt": {
      "label": "Angle"
     },
     "color": {
      "label": "Couleur"
     },
-    "frequency": {
+    "waves": {
      "label": "Fréquence"
     },
-    "magnitude": {
+    "amplitude": {
      "label": "Amplitude"
     },
-    "offset": {
+    "shift": {
      "label": "Décalage"
     },
     "phase": {
@@ -6334,14 +7064,14 @@
     "punch": {
      "label": "Découper"
     },
-    "smoothing": {
+    "soften": {
      "label": "Lissage"
     },
     "tint": {
      "label": "Teinte"
     },
     "tintAmount": {
-     "label": "Intensité de la teinte"
+     "label": "Couleur de teinte"
     },
     "width": {
      "label": "Largeur"
@@ -6379,14 +7109,26 @@
     "octaves": {
      "label": "Octaves"
     },
-    "roughness": {
-     "label": "Rugosité"
+    "strength": {
+     "label": "Intensité"
     },
-    "scale": {
-     "label": "Échelle"
+    "detail": {
+     "label": "Détail"
     },
     "seed": {
      "label": "Graine"
+    }
+   }
+  },
+  "saturationvibrance": {
+   "description": "Rend les couleurs plus fortes ou plus faibles. La vibrance renforce en douceur les couleurs ternes et laisse les couleurs vives telles quelles.",
+   "name": "Saturation / Vibrance",
+   "params": {
+    "saturation": {
+     "label": "Saturation"
+    },
+    "vibrance": {
+     "label": "Vibrance"
     }
    }
   },
@@ -6672,7 +7414,7 @@
    "description": "Applique un masque de netteté sur un voisinage de 3x3 pixels pour accentuer les détails fins.",
    "name": "Netteté",
    "params": {
-    "amount": {
+    "sharpness": {
      "label": "Intensité"
     },
     "radius": {
@@ -6767,7 +7509,7 @@
      "label": "Angle spéculaire"
     },
     "blur": {
-     "label": "Taille"
+     "label": "Rayon"
     },
     "color_d": {
      "label": "Couleur diffuse"
@@ -6830,8 +7572,8 @@
     "blend": {
      "label": "Fusion"
     },
-    "blur": {
-     "label": "Taille"
+    "diffusion": {
+     "label": "Diffusion"
     },
     "brightness": {
      "label": "Luminosité"
@@ -6846,7 +7588,7 @@
      "label": "Hautes lumières"
     },
     "opacity": {
-     "label": "Opacité"
+     "label": "Alpha"
     },
     "outside": {
      "label": "Lueur externe"
@@ -6911,6 +7653,42 @@
     },
     "screenSpace": {
      "label": "Espace écran"
+    }
+   }
+  },
+  "spectralmap": {
+   "description": "Recolore l'image selon sa luminosité avec un spectre de trois couleurs. Répéter le parcourt plus de fois, Phase le décale et Resserrer élargit chaque bande.",
+   "name": "Carte spectrale",
+   "params": {
+    "alpha": {
+     "label": "Alpha"
+    },
+    "blueColor": {
+     "label": "Couleur 3"
+    },
+    "greenColor": {
+     "label": "Couleur 2"
+    },
+    "phase": {
+     "label": "Phase"
+    },
+    "redColor": {
+     "label": "Couleur 1"
+    },
+    "repeat": {
+     "label": "Répétition"
+    },
+    "reverse": {
+     "label": "Inverser"
+    },
+    "saturation": {
+     "label": "Saturation"
+    },
+    "scaleBrightness": {
+     "label": "Moduler la luminosité"
+    },
+    "squeeze": {
+     "label": "Pincement"
     }
    }
   },
@@ -7010,6 +7788,22 @@
       "Centre",
       "Coin"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    }
   },
@@ -7123,8 +7917,11 @@
    }
   },
   "splittone": {
+   "aliases": [
+    "Virage partiel"
+   ],
    "description": "Teinte les ombres et les hautes lumières de couleurs différentes tout en conservant le noir, le blanc et la luminosité. Niveau des ombres infléchit la courbe de luminosité et Niveau des hautes lumières déplace le point de départ de leur couleur. Le style Courbe de transfert de dégradé colore chaque pixel selon sa seule luminosité.",
-   "name": "Virage partiel",
+   "name": "Couleur chaude",
    "params": {
     "highlightAmount": {
      "label": "Intensité des hautes lumières"
@@ -7166,7 +7963,7 @@
     "feather": {
      "label": "Contour progressif"
     },
-    "saturation": {
+    "sat": {
      "label": "Saturation"
     },
     "threshold": {
@@ -7239,6 +8036,13 @@
     },
     "shine": {
      "label": "Brillance"
+    },
+    "edgeStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -7261,20 +8065,17 @@
    }
   },
   "starpolyhedron": {
-   "description": "Place le calque sur une étoile composée de deux pyramides croisées.",
+   "description": "Place le calque sur une étoile dont les branches s'élèvent vers une arête devant et derrière, avec lumière et profondeur.",
    "name": "Polyèdre étoilé",
    "params": {
-    "light": {
-     "label": "Angle de la lumière"
+    "orientA": {
+     "label": "Orientation α"
     },
-    "perspective": {
-     "label": "Perspective"
+    "orientB": {
+     "label": "Orientation β"
     },
-    "position": {
-     "label": "Position"
-    },
-    "radius": {
-     "label": "Rayon"
+    "orientG": {
+     "label": "Orientation γ"
     },
     "rotX": {
      "label": "Rotation X"
@@ -7285,11 +8086,83 @@
     "rotZ": {
      "label": "Rotation Z"
     },
+    "starSize": {
+     "label": "Taille"
+    },
+    "starDepth": {
+     "label": "Profondeur"
+    },
+    "pointLength": {
+     "label": "Longueur des branches"
+    },
+    "smoothing": {
+     "label": "Lissage"
+    },
+    "points": {
+     "label": "Branches"
+    },
+    "alPos": {
+     "label": "Position"
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alScale": {
+     "label": "Échelle"
+    },
+    "intensity": {
+     "label": "Intensité lumineuse"
+    },
+    "alShine": {
+     "label": "Brillance"
+    },
+    "spec": {
+     "label": "Spécularité"
+    },
+    "alAmbient": {
+     "label": "Ambiant"
+    },
+    "alColor": {
+     "label": "Couleur"
+    },
+    "lightDir": {
+     "label": "Direction"
+    },
+    "lightDepth": {
+     "label": "Élévation"
+    },
+    "alMirror": {
+     "label": "Miroir"
+    },
+    "alRepeatX": {
+     "label": "Répétition X"
+    },
+    "alRepeatY": {
+     "label": "Répétition Y"
+    },
+    "alTexAngle": {
+     "label": "Angle de la texture"
+    },
+    "alCrop": {
+     "label": "Recadrage"
+    },
+    "radius": {
+     "label": "Rayon"
+    },
+    "position": {
+     "label": "Position"
+    },
     "scale": {
      "label": "Échelle"
     },
+    "perspective": {
+     "label": "Perspective"
+    },
     "shading": {
      "label": "Ombrage"
+    },
+    "light": {
+     "label": "Angle de la lumière"
     },
     "shine": {
      "label": "Brillance"
@@ -7345,6 +8218,13 @@
      "options": [
       "Centre",
       "Coin"
+     ]
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
      ]
     }
    }
@@ -7461,6 +8341,22 @@
       "Classique",
       "Standard"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    }
   },
@@ -7476,14 +8372,35 @@
     }
    }
   },
+  "streakstrips": {
+   "description": "Découpe le calque en bandes parallèles et étire une ligne de l'image sur chaque bande, comme un balayage défaillant.",
+   "name": "Bandes étirées",
+   "params": {
+    "alpha": {
+     "label": "Alpha"
+    },
+    "angle": {
+     "label": "Angle"
+    },
+    "count": {
+     "label": "Nombre"
+    },
+    "maskToLayer": {
+     "label": "Limiter au calque"
+    },
+    "phase": {
+     "label": "Phase"
+    }
+   }
+  },
   "stretch": {
    "description": "Coupe le calque le long d’une ligne et écarte les deux moitiés en étirant les pixels de la ligne dans l’espace créé.",
    "name": "Étirement de segment",
    "params": {
-    "angle": {
+    "cutAngle": {
      "label": "Angle"
     },
-    "offset": {
+    "shift": {
      "label": "Décalage"
     },
     "relative": {
@@ -7492,7 +8409,7 @@
     "spread": {
      "label": "Dispersion"
     },
-    "stretch": {
+    "span": {
      "label": "Étirement"
     }
    }
@@ -7556,6 +8473,15 @@
     }
    }
   },
+  "strokecolor": {
+   "description": "Peint les contours du calque d'une seule couleur : le contour d'une forme ou d'un texte, et chaque trait de stylo et de pinceau d'un dessin.",
+   "name": "Couleur du contour",
+   "params": {
+    "color": {
+     "label": "Couleur"
+    }
+   }
+  },
   "stroketaper": {
    "description": "Effile les traits de stylet et de pinceau d’un dessin à main levée, ainsi que le contour des lignes et des formes (Cadre et ombre > Contour). Le trait s’épaissit jusqu’au début puis s’effile à partir de la fin. Pincement accentue l’effilement.",
    "name": "Effilement du contour",
@@ -7568,6 +8494,13 @@
     },
     "start": {
      "label": "Début"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -7798,7 +8731,7 @@
      "label": "Personnalisé"
     },
     "charset": {
-     "label": "Caractères",
+     "label": "Jeu de caractères",
      "options": [
       "Lettres",
       "Majuscules",
@@ -7910,15 +8843,27 @@
     "wobbly": "Chancelant"
    }
   },
+  "textspacing": {
+   "description": "Modifie l’espace entre les lettres et entre les lignes d’un calque de texte. Espacement des lettres écarte les lettres, ou les rapproche en dessous de 0 %. Interligne règle l’écart entre les lignes : 100 % est la valeur normale et 200 % le double. Ajoutez des images clés à l’un ou l’autre pour animer l’espacement.",
+   "name": "Espacement du texte",
+   "params": {
+    "letterspacing": {
+     "label": "Espacement des lettres"
+    },
+    "linespacing": {
+     "label": "Interligne"
+    }
+   }
+  },
   "texttransform": {
-   "description": "Déplace, redimensionne, fait pivoter, estompe et teinte les lettres, mots ou lignes dans une plage. L'ancrage définit si la mise à l'échelle et la rotation se font autour de chaque composant ou du centre du calque. Déplacez la plage avec Décalage pour faire parcourir le texte par la modification.",
+   "description": "Déplace, redimensionne, fait pivoter, estompe et teinte les lettres, mots ou lignes dans une plage. L'ancrage définit si la mise à l'échelle et la rotation se font autour de chaque composant ou du centre du calque. Déplacez la plage avec Phase pour faire parcourir le texte par la modification.",
    "name": "Transformation de texte",
    "params": {
-    "anchor": {
+    "anchorTo": {
      "label": "Ancrage",
      "options": [
-      "Composant",
-      "Calque"
+      "Calque",
+      "Composant"
      ]
     },
     "easeIn": {
@@ -7931,38 +8876,38 @@
      "label": "Fin"
     },
     "offset": {
-     "label": "Décalage"
+     "label": "Phase"
     },
-    "opacity": {
+    "alpha": {
      "label": "Opacité"
     },
     "overlap": {
      "label": "Chevauchement"
     },
     "position": {
-     "label": "Position"
+     "label": "Décalage"
     },
     "randomOrder": {
      "label": "Ordre aléatoire"
     },
     "rotation": {
-     "label": "Rotation"
+     "label": "Angle"
     },
-    "scale": {
+    "scaleBy": {
      "label": "Échelle"
     },
     "seed": {
      "label": "Graine"
     },
-    "shape": {
+    "curve": {
      "label": "Forme",
      "options": [
       "Carré",
+      "Lissé",
+      "Triangle",
       "Rampe montante",
       "Rampe descendante",
-      "Triangle",
-      "Arrondi",
-      "Lissé"
+      "Arrondi"
      ]
     },
     "smoothness": {
@@ -7978,7 +8923,7 @@
      "label": "Teinte"
     },
     "unit": {
-     "label": "Basé sur",
+     "label": "Composant",
      "options": [
       "Caractère",
       "Mot",
@@ -7990,6 +8935,13 @@
      "label": "Plage",
      "options": [
       "Ancien",
+      "Standard"
+     ]
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
       "Standard"
      ]
     }
@@ -8026,7 +8978,7 @@
     "level": {
      "label": "Seuil"
     },
-    "softness": {
+    "feather": {
      "label": "Adoucissement"
     }
    }
@@ -8080,6 +9032,20 @@
     },
     "stretch": {
      "label": "Étirement"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "edgeStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -8143,6 +9109,20 @@
     },
     "stretch": {
      "label": "Étirement"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "edgeStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -8178,11 +9158,21 @@
    }
   },
   "timequant": {
+   "aliases": [
+    "Fréquence d'images"
+   ],
    "description": "Fait bouger ce calque à une fréquence d'images plus basse, comme une vidéo saccadée ou de l'animation en volume.",
-   "name": "Fréquence d'images",
+   "name": "Quantification temporelle",
    "params": {
     "fps": {
-     "label": "Images/s"
+     "label": "Pas/s"
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -8290,6 +9280,22 @@
       "Centre",
       "Coin"
      ]
+    },
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "alLight": {
+     "label": "Direction"
+    },
+    "alElev": {
+     "label": "Élévation"
     }
    }
   },
@@ -8336,6 +9342,16 @@
       "Classique",
       "Standard"
      ]
+    },
+    "wrapStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
+    "depth": {
+     "label": "Profondeur"
     }
    }
   },
@@ -8343,6 +9359,13 @@
    "description": "Remplit les parties opaques du calque avec un bruit fractal doux, pour des nuages, de la fumée ou une carte de luminosité.",
    "name": "Turbulence",
    "params": {
+    "alight": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
+    },
     "alpha": {
      "label": "Alpha"
     },
@@ -8455,6 +9478,9 @@
       "Classique",
       "Standard"
      ]
+    },
+    "singleAxis": {
+     "label": "Un seul axe"
     }
    }
   },
@@ -8477,6 +9503,13 @@
       "Calque",
       "Écran"
      ]
+    },
+    "edgeStyle": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -8487,7 +9520,7 @@
     "amount": {
      "label": "Intensité"
     },
-    "radius": {
+    "blurRadius": {
      "label": "Force"
     },
     "showMask": {
@@ -8501,6 +9534,13 @@
      "options": [
       "Gris",
       "Rouge"
+     ]
+    },
+    "style": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
      ]
     }
    }
@@ -8583,8 +9623,11 @@
    }
   },
   "viewer360": {
+   "aliases": [
+    "Visionneuse 360°"
+   ],
    "description": "Affiche un calque panoramique 360° à travers une caméra virtuelle que vous pouvez faire pivoter et zoomer.",
-   "name": "Visionneuse 360°",
+   "name": "Visionneuse 360º",
    "params": {
     "fov": {
      "label": "Champ de vision"
@@ -8666,7 +9709,7 @@
     "phase": {
      "label": "Phase"
     },
-    "scale": {
+    "cellScale": {
      "label": "Échelle"
     },
     "seed": {
@@ -8769,7 +9812,7 @@
     "speed": {
      "label": "Vitesse"
     },
-    "warpAngle": {
+    "warp": {
      "label": "Angle de déformation"
     },
     "screenSpace": {
@@ -8803,6 +9846,13 @@
       "Classique",
       "Standard"
      ]
+    },
+    "axes": {
+     "label": "Style",
+     "options": [
+      "Classique",
+      "Standard"
+     ]
     }
    }
   },
@@ -8817,10 +9867,10 @@
      "label": "Fin"
     },
     "feather": {
-     "label": "Adoucissement"
+     "label": "Douceur"
     },
     "softness": {
-     "label": "Douceur"
+     "label": "Adoucissement"
     },
     "start": {
      "label": "Début"
@@ -8883,8 +9933,155 @@
       "Désactivé"
      ]
     },
-    "strength": {
+    "zoom": {
      "label": "Force"
+    },
+    "alight": {
+     "label": "Disposition",
+     "options": [
+      "Classique",
+      "Standard",
+      "Standard",
+      "Standard"
+     ]
+    }
+   }
+  },
+  "ring": {
+   "description": "Enroule le calque autour d'un anneau à faces plates, comme un tube court, avec lumière et profondeur.",
+   "name": "Anneau",
+   "params": {
+    "orientA": {
+     "label": "Orientation α"
+    },
+    "orientB": {
+     "label": "Orientation β"
+    },
+    "orientG": {
+     "label": "Orientation γ"
+    },
+    "rotX": {
+     "label": "Rotation X"
+    },
+    "rotY": {
+     "label": "Rotation Y"
+    },
+    "rotZ": {
+     "label": "Rotation Z"
+    },
+    "radius": {
+     "label": "Rayon"
+    },
+    "thickness": {
+     "label": "Largeur"
+    },
+    "height": {
+     "label": "Longueur"
+    },
+    "smoothing": {
+     "label": "Lissage"
+    },
+    "position": {
+     "label": "Position"
+    },
+    "alZ": {
+     "label": "Position Z"
+    },
+    "scale": {
+     "label": "Échelle"
+    },
+    "intensity": {
+     "label": "Intensité lumineuse"
+    },
+    "shine": {
+     "label": "Brillance"
+    },
+    "spec": {
+     "label": "Spécularité"
+    },
+    "ambient": {
+     "label": "Ambiant"
+    },
+    "lightColor": {
+     "label": "Couleur"
+    },
+    "lightDir": {
+     "label": "Direction"
+    },
+    "lightDepth": {
+     "label": "Élévation"
+    },
+    "texMirror": {
+     "label": "Miroir"
+    },
+    "texRepeatX": {
+     "label": "Répétition X"
+    },
+    "texRepeatY": {
+     "label": "Répétition Y"
+    },
+    "texAngle": {
+     "label": "Angle de la texture"
+    },
+    "texCrop": {
+     "label": "Recadrage"
+    }
+   }
+  },
+  "warmglow": {
+   "description": "Floute le calque et garde, dans chaque couleur, la plus sombre des valeurs entre le flou et l'image, si bien que les ombres se répandent doucement dans les parties claires. Masque limite l'effet à un rectangle, une ellipse ou un polygone.",
+   "name": "Lueur chaude",
+   "params": {
+    "blur": {
+     "label": "Niveau"
+    },
+    "mask": {
+     "label": "Masque",
+     "options": [
+      "Aucun",
+      "Rectangle",
+      "Ellipse",
+      "Polygone"
+     ]
+    },
+    "maskCenter": {
+     "label": "Position du masque"
+    },
+    "maskWidth": {
+     "label": "Largeur du masque"
+    },
+    "maskHeight": {
+     "label": "Hauteur du masque"
+    },
+    "sides": {
+     "label": "Côtés"
+    },
+    "feather": {
+     "label": "Contour progressif"
+    }
+   }
+  },
+  "brokenglass": {
+   "description": "Brise l'image comme une vitre frappée près du centre : des fissures partent du point d'impact et chaque éclat est un peu décalé et tourné. Éclats règle en combien de morceaux elle se brise et jusqu'où ils bougent.",
+   "name": "Verre brisé",
+   "params": {
+    "debris": {
+     "label": "Éclats"
+    }
+   }
+  },
+  "stabilizer": {
+   "description": "Stabilise un calque vidéo tremblant. Choisissez Faible, Moyen ou Élevé : le mouvement de la caméra du clip est mesuré une seule fois et conservé avec le projet ; l'image est ensuite déplacée et tournée à l'inverse des secousses, avec juste assez de zoom pour cacher les bords. Les niveaux élevés stabilisent davantage l'image.",
+   "name": "Stabilisateur",
+   "params": {
+    "stabilization": {
+     "label": "Stabilisation",
+     "options": [
+      "Désactivé",
+      "Faible",
+      "Moyen",
+      "Élevé"
+     ]
     }
    }
   }
