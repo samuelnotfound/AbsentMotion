@@ -211,7 +211,12 @@ private val TickHalfSecond = 12.dp
 private val TickSecond = 18.dp
 private const val MIN_TICK_GAP_DP = 3f
 private val PillWidth = 76.dp
-private val PillTop = 2.dp
+private val WorkAreaTop = 2.dp
+private val WorkAreaHeight = 13.dp
+private val CacheBarHeight = 3.dp
+private val CacheBarTop = WorkAreaTop + WorkAreaHeight + 2.dp
+private val RulerTicksTop = CacheBarTop + CacheBarHeight + 1.dp
+private val PillTop = RulerTicksTop
 private val PillHeight = 20.dp
 private val PillRadius = 4.dp
 private const val SelectedRowShade = 0.16f
@@ -284,7 +289,6 @@ private const val FAR_OUT_MS = 600_000f
 private const val MAX_ZOOM = 1000f
 
 private val CacheBarColor = Color(0xFF45C46A)
-private val CacheBarHeight = 3.dp
 private val WorkAreaHitZone = 14.dp
 internal val TimelinePanelColor get() = Am.TimelineBg
 private val RulerMajor get() = Am.Inactive
@@ -1682,7 +1686,7 @@ private class TimelineView(val state: EditorState, private val density: Density,
         if (at.y < rulerH) {
             if (deskLayout && at.x < headerWidth) return Hit.Corner
             if (at.y in PillTop.px..(PillTop + PillHeight).px && abs(at.x - timeScale().originX) <= PillWidth.px / 2f) return Hit.Readout
-            if (!state.lookOnly && layers.isNotEmpty()) {
+            if (at.y < RulerTicksTop.px && !state.lookOnly && layers.isNotEmpty()) {
                 val time = timeScale()
                 val startX = time.frameX(state.scene.workAreaStartFrame)
                 val endX = time.frameX(state.scene.workAreaEndFrame)
@@ -2655,13 +2659,15 @@ private fun DrawScope.drawTimeline(view: TimelineView, measurer: TextMeasurer, s
     val desktop = deskLayout
     val rulerLeft = if (desktop) view.headerWidth.coerceAtMost(size.width) else 0f
     if (desktop) drawRect(Am.Panel, Offset.Zero, Size(rulerLeft, size.height))
-    if (view.layers.isNotEmpty()) drawWorkArea(view, time, rulerLeft, view.rulerH)
+    if (view.layers.isNotEmpty()) {
+        drawWorkArea(view, time, rulerLeft)
+        if (!state.inGroup) drawCacheBar(state, time, rulerLeft)
+    }
     clipRect(left = rulerLeft) {
         if (desktop) drawDeskRulerLabels(view, time, measurer, styles)
         else drawRuler(time, state.scene.lastFrame, view.dpPerSecond)
         if (state.scene.isElement || state.inGroup) drawRetimeMarks(state.scene, time)
     }
-    if (view.layers.isNotEmpty() && !state.inGroup) drawCacheBar(state, time, rulerLeft, view.rulerH)
     fun paint(row: Int, layer: Layer) {
         val rowTime = view.timeFor(layer.id, content)
         drawRow(layer, !state.editingGroupMember && layer.id == state.selectedId, view.shownTop(row, layer.id), rowTime, content, measurer, styles, if (layer.hidden) eyeOff else eye, locks.of(layer), outline, state.scene, pictures[layer.id], view.keyFrames(layer), view.faintKeyFrames(layer), appear, view.limits[layer.id], view.rowHeaderWidth(layer), layer.id == view.hoveredId, view.showsLayerControls(layer), view.scopeOf(layer)?.ref != null, view.inlineKeySelection.keys.filter { it.groups.isEmpty() && it.layerId == layer.id && it.ref == view.scopeOf(layer)?.ref }.map { it.frame }.toSet(), playhead = time.nowFrame, missing = layer.usesMissing(state.missingMedia), usable = state.sourcePick?.let { layer.id in it.usable })
@@ -2737,14 +2743,15 @@ private fun DrawScope.drawDeskFrame(view: TimelineView, time: TimeScale) {
 private fun DrawScope.drawDeskRulerLabels(view: TimelineView, time: TimeScale, measurer: TextMeasurer, styles: TimelineStyles) {
     val steps = view.rulerSteps()
     val major = steps.major
+    val top = RulerTicksTop.toPx()
     val first = time.frameAt(view.headerWidth).coerceAtLeast(0) / steps.minor * steps.minor
     val last = min(time.frameAt(size.width), view.state.scene.lastFrame)
     for (frame in first..last step steps.minor) {
         val x = time.frameX(frame)
         if (frame % major == 0) {
-            drawRect(RulerMajor, Offset(x, 3.dp.toPx()), Size(TickWidth.toPx(), view.rulerH - 4.dp.toPx()))
+            drawRect(RulerMajor, Offset(x, top), Size(TickWidth.toPx(), view.rulerH - top - 1.dp.toPx()))
             val text = measurer.measure(view.rulerLabel(frame, major), styles.ruler)
-            drawText(text, topLeft = Offset(x + 4.dp.toPx(), 2.dp.toPx()))
+            drawText(text, topLeft = Offset(x + 4.dp.toPx(), top))
         } else {
             val height = if (major / steps.minor % 2 == 0 && frame % (major / 2) == 0) 9.dp else TickShort
             drawRect(RulerMinor, Offset(x, view.rulerH - 1.dp.toPx() - height.toPx()), Size(TickWidth.toPx(), height.toPx()))
@@ -2806,15 +2813,15 @@ private fun DrawScope.drawBookmark(x: Float, outline: Path) {
     drawPath(outline, colour)
 }
 
-private fun DrawScope.drawWorkArea(view: TimelineView, time: TimeScale, left: Float, rulerH: Float) {
+private fun DrawScope.drawWorkArea(view: TimelineView, time: TimeScale, left: Float) {
     val scene = view.state.scene
     val color = Am.Accent
     val startX = time.frameX(scene.workAreaStartFrame)
     val endX = time.frameX(scene.workAreaEndFrame)
     val clipLeft = left.coerceIn(0f, size.width)
     clipRect(left = clipLeft, right = size.width, bottom = size.height) {
-        val top = (if (deskLayout) 17.dp else TickSecond + 2.dp).toPx()
-        val height = (rulerH - CacheBarHeight.toPx() - 5.dp.toPx() - top).coerceAtLeast(1.dp.toPx())
+        val top = WorkAreaTop.toPx()
+        val height = WorkAreaHeight.toPx()
         val from = max(startX, clipLeft)
         val to = min(endX, size.width)
         if (to > from) drawRect(Am.Field.copy(alpha = 0.48f), Offset(from, top), Size(to - from, height))
@@ -2825,13 +2832,13 @@ private fun DrawScope.drawWorkArea(view: TimelineView, time: TimeScale, left: Fl
     }
 }
 
-private fun DrawScope.drawCacheBar(state: EditorState, time: TimeScale, left: Float, rulerH: Float) {
+private fun DrawScope.drawCacheBar(state: EditorState, time: TimeScale, left: Float) {
     PreviewCache.revision
     val memory = PreviewCache.runsFor(state, onDisk = false)
     val storage = PreviewCache.runsFor(state, onDisk = true)
     if (memory.isEmpty() && storage.isEmpty()) return
     val height = CacheBarHeight.toPx()
-    val top = rulerH - height - 1.dp.toPx()
+    val top = CacheBarTop.toPx()
     fun stripe(runs: List<IntRange>, color: Color) {
         clipRect(left = left) {
             for (run in runs) {
@@ -2860,7 +2867,7 @@ private fun DrawScope.drawRuler(time: TimeScale, lastFrame: Int, dpPerSecond: Fl
             else -> TickShort
         }
         drawRect(Am.OnDarkDim.copy(alpha = if (i == 0 || i * 2 == fps) 0.78f else 0.58f),
-            Offset(time.frameX(frame), 0f), Size(TickWidth.toPx(), height.toPx()))
+            Offset(time.frameX(frame), RulerTicksTop.toPx()), Size(TickWidth.toPx(), height.toPx()))
     }
 }
 
@@ -2869,8 +2876,9 @@ private fun DrawScope.drawRetimeMarks(scene: Scene, time: TimeScale) {
     val flag = TickShort.toPx()
     fun mark(ms: Int, direction: Float) {
         val x = time.frameX(scene.frameAt(ms))
-        drawLine(RetimeMarkColor, Offset(x, 0f), Offset(x, flag * 2), width)
-        drawLine(RetimeMarkColor, Offset(x, 0f), Offset(x + direction * flag / 2, 0f), width)
+        val top = RulerTicksTop.toPx()
+        drawLine(RetimeMarkColor, Offset(x, top), Offset(x, top + flag * 2), width)
+        drawLine(RetimeMarkColor, Offset(x, top), Offset(x + direction * flag / 2, top), width)
     }
     if (scene.retimeIn > 0) mark(scene.retimeIn, 1f)
     if (scene.retimeOut > 0) mark(scene.retimeOut, -1f)
