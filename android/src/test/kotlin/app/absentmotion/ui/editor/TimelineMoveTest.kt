@@ -60,6 +60,14 @@ class TimelineMoveTest {
         assertTrue(pacing.advance(210_000_000L, drawn = true))
     }
 
+    @Test fun readyFramesKeepThirtyFpsOnSixtyHertzTicks() {
+        val pacing = FramePlaybackPacing(fps = 30, speed = 4)
+        pacing.reset(0L)
+        for (tick in 1..60) {
+            assertEquals(tick % 2 == 0, pacing.advance(tick * 16_666_666L, drawn = true))
+        }
+    }
+
     @Test fun thePlaybackFrameChangesAtItsBoundary() {
         assertEquals(0, previewFrameOffset(41_666_666L, 24, 4))
         assertEquals(1, previewFrameOffset(41_666_667L, 24, 4))

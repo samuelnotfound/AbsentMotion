@@ -172,6 +172,7 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
             val frame = state.frame
             Triple(frame, state.playing to state.timelineScrubbing, PreviewCache.revision)
         }.collect { (frame, motion) ->
+            if (frame != state.frame) return@collect
             val (playing, scrubbing) = motion
             val direction = when {
                 playing -> 1

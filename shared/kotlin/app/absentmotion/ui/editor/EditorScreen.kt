@@ -355,6 +355,7 @@ private fun Playback(state: EditorState) {
                 } else {
                     state.frame = maxOf(frame, startFrame)
                 }
+                if (shown != state.frame) state.requestCachedPlaybackFrame(state.frame)
                 shown = state.frame
                 audio?.frameShown(shown, state.scene.frameStart(shown))
             }
@@ -377,11 +378,17 @@ private fun EditorState.previewFrameDrawn(exactMode: Boolean): Boolean {
         rendered.serial >= previewViewSerial && rendered.timeMs == timeMs && rendered.exact
 }
 
+private fun EditorState.requestCachedPlaybackFrame(frame: Int) {
+    val player = PreviewCache.player ?: return
+    if (PreviewCache.covers(frame) && cacheMatches(this, engine.mediaRevision.value)) player.want(frame, 1, around = false)
+}
+
 private suspend fun EditorState.playFramesInOrder(context: Context, range: IntRange, speed: Int, syncAudio: Boolean): Boolean {
     val fps = scene.fps
     val pacing = FramePlaybackPacing(fps, speed)
     val audio = engine.audio.takeIf { syncAudio }
     var current = frame
+    requestCachedPlaybackFrame(current)
     var sound = audio?.playFrames(current, fps, speed)
     var requestedAt = withFrameNanos { it }
     var cacheRetryAt = requestedAt
@@ -395,6 +402,7 @@ private suspend fun EditorState.playFramesInOrder(context: Context, range: IntRa
         if (frame != current) {
             current = frame.coerceIn(range)
             if (frame != current) frame = current
+            requestCachedPlaybackFrame(current)
             sound = audio?.playFrames(current, fps, speed)
             requestedAt = now
             cacheRetryAt = now
@@ -433,6 +441,7 @@ private suspend fun EditorState.playFramesInOrder(context: Context, range: IntRa
             playing = false
             break
         }
+        requestCachedPlaybackFrame(current)
         frame = current
         requestedAt = now
         cacheRetryAt = now
@@ -447,7 +456,7 @@ internal class FramePlaybackPacing(fps: Int, speed: Int) {
     fun reset(now: Long) { next = now + interval }
 
     fun advance(now: Long, drawn: Boolean): Boolean {
-        if (!drawn || now < next) return false
+        if (!drawn || now + 500_000L < next) return false
         next = if (now - next >= interval) now + interval else next + interval
         return true
     }

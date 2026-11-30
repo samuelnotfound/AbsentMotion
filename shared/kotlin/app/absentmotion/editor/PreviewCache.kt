@@ -357,10 +357,12 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     fun want(frame: Int, direction: Int, around: Boolean) {
         val ready = synchronized(this) {
             if (closed) return
+            val ready = decoded[frame]
+            if (wanted == frame && ahead == direction && bothDirections == around && ready != null) return
             wanted = frame
             ahead = direction
             bothDirections = around
-            decoded[frame]?.also { show(frame, it.image, epoch.get()) }
+            ready?.also { show(frame, it.image, epoch.get()) }
         }
         if (ready == null || direction != 0) {
             handler.removeCallbacks(work)
