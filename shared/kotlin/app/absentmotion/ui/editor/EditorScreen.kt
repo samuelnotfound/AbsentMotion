@@ -294,7 +294,7 @@ private fun Playback(state: EditorState) {
     LaunchedEffect(state.countInRemaining) {
         if (state.countInRemaining > 0) { kotlinx.coroutines.delay(1000); state.countInStep() }
     }
-    LaunchedEffect(state.playing, state.settings.playbackSpeed, state.settings.playEveryFrame, state.scene.workArea) {
+    LaunchedEffect(state.playing, state.settings.playbackSpeed, state.settings.playEveryFrame, state.scene.workArea, state.scene.fps) {
         if (!state.playing) return@LaunchedEffect
         val workStart = state.scene.workAreaStartFrame
         val workEnd = state.scene.workAreaEndFrame
@@ -316,7 +316,7 @@ private fun Playback(state: EditorState) {
             var audible = allowAudio && audio?.play(startMs.toDouble()) == true
             if (!audible) {
                 state.frameAccuratePlayback = true
-                if (!state.playFramesInOrder(workStart until workEnd, speed)) {
+                if (!state.playFramesInOrder(workStart until workEnd, speed, syncAudio = !allowAudio)) {
                     android.widget.Toast.makeText(context, context.getString(R.string.preview_cache_failed), android.widget.Toast.LENGTH_LONG).show()
                 }
                 return@LaunchedEffect
@@ -376,28 +376,45 @@ private fun EditorState.previewFrameDrawn(exactMode: Boolean): Boolean {
         rendered.serial >= previewViewSerial && rendered.timeMs == timeMs && rendered.exact
 }
 
-private suspend fun EditorState.playFramesInOrder(range: IntRange, speed: Int): Boolean {
-    val pacing = FramePlaybackPacing(scene.fps, speed)
+private suspend fun EditorState.playFramesInOrder(range: IntRange, speed: Int, syncAudio: Boolean): Boolean {
+    val fps = scene.fps
+    val pacing = FramePlaybackPacing(fps, speed)
+    val audio = engine.audio.takeIf { syncAudio }
     var current = frame
+    var sound = audio?.playFrames(current, fps, speed)
     var requestedAt = withFrameNanos { it }
     pacing.reset(requestedAt)
     while (playing) {
         val now = withFrameNanos { it }
+        if (audio?.interrupted == true && sound != null) {
+            playing = false
+            break
+        }
         if (frame != current) {
             current = frame.coerceIn(range)
             if (frame != current) frame = current
+            sound = audio?.playFrames(current, fps, speed)
             requestedAt = now
             pacing.reset(now)
         }
         val drawn = previewFrameDrawn(exactMode = true)
-        if (!drawn && now - requestedAt >= 12_000_000_000L) {
+        if (drawn) sound?.show(current)
+        val timedOut = now - requestedAt >= 12_000_000_000L
+        if (!drawn && timedOut) {
             playing = false
             return false
         }
+        if (sound?.canAdvance(current, current == range.last) == false) {
+            if (!timedOut) continue
+            audio?.stop()
+            sound = null
+        }
         if (!pacing.advance(now, drawn)) continue
         if (current < range.last) current++
-        else if (settings.loopingPlay) current = range.first
-        else {
+        else if (settings.loopingPlay) {
+            current = range.first
+            sound = audio?.playFrames(current, fps, speed)
+        } else {
             playing = false
             break
         }

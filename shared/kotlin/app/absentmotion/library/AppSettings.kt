@@ -26,8 +26,7 @@ class AppSettings(private val context: Context) {
     private var audioResamplingState by mutableIntStateOf(prefs.getInt("audioResampling", 2))
     private var demoModeState by mutableStateOf(prefs.getBoolean("demoMode", false))
     private var loopingPlayState by mutableStateOf(prefs.getBoolean("loopingPlay", false))
-    private var playEveryFrameState by mutableStateOf(prefs.getBoolean("playEveryFrame",
-        context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true))
+    private var playEveryFrameState by mutableStateOf(prefs.getBoolean("playEveryFrame", true))
     private var countInState by mutableIntStateOf(prefs.getInt("playCountIn", 0).coerceIn(0, 3))
     private var overwriteRecordingState by mutableStateOf(prefs.getBoolean("overwriteRecording", false))
     private var askMobileDataState by mutableStateOf(prefs.getBoolean(app.absentmotion.platform.MobileData.KEY, true))

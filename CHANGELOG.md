@@ -10,7 +10,7 @@ Versions before 2.0.0 were never published or numbered. The entry for 1.0.0 stan
 
 ### Added
 
-- **Play every frame**. Hold Play to enable muted playback that waits for each frame. Playback without audio follows the same pacing.
+- **Play every frame**. Preview playback waits for each frame by default. Audio follows the displayed frames and pauses briefly when the next frame is late. Half and quarter speed slow video and audio together. Hold Play to switch to real-time playback.
 - **3D Size**. Use the X, Y, and Z rulers or the canvas handles to adjust scale. Shared scale uses one set of XYZ keys. The chain preserves proportions. Separate Dimensions opens independent axis controls and curves. Corner handles and pinch scale depth proportionally.
 - **Scrub frame cache**. The editor prepares lossless frames around the playhead while idle, prioritizes the playhead when it moves, and keeps unaffected frames after edits. The cache uses disk when memory fills. Android overlaps cache copies during scrubbing and playback so consecutive frames can be kept. Frame-by-frame playback waits for a copy slot if the GPU is behind. Recent frames go into a bounded RAM buffer before compression runs in the background. Transform keyframe edits keep unchanged frames, and an isolated clip can carry cached frames when it moves.
 

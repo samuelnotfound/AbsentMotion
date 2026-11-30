@@ -66,6 +66,7 @@ jobs:
             --tests app.absentmotion.editor.GroupAndSnapTest \
             --tests app.absentmotion.editor.PreviewCacheTest \
             --tests app.absentmotion.editor.PreviewDependenciesTest \
+            --tests app.absentmotion.audio.FrameAudioTest \
             --tests app.absentmotion.TrimLimitTest \
             --tests app.absentmotion.media.PreviewVideoStampTest \
             --tests app.absentmotion.ui.editor.LiveHandoffTest \

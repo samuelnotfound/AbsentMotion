@@ -10,6 +10,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTimestamp
 import android.media.AudioTrack
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -85,7 +86,12 @@ class AudioEngine(context: Context) {
         for (clip in next) if (sounds.putIfAbsent(clip.uri, true) == null) probe.execute { sounds[clip.uri] = OfflineMix.hasSoundTrack(context, clip.uri) }
     }
 
-    fun play(startMs: Double): Boolean {
+    fun play(startMs: Double): Boolean = play(startMs, null)
+
+    internal fun playFrames(start: Int, fps: Int, speed: Int): FrameAudio? =
+        FrameAudio(start, fps, speed / 4.0).takeIf { play(it.startMs, it) }
+
+    private fun play(startMs: Double, frames: FrameAudio?): Boolean {
         val previous = session
         previous?.halt()
         if (closed || !clips.audibleAfter(startMs, sounds::get)) { session = null; return false }
@@ -95,7 +101,7 @@ class AudioEngine(context: Context) {
         main.removeCallbacks(releaseIdle)
         releasing = false
         synchronized(streams) { streams.dropFailed() }
-        session = Session(startMs, previous).also { it.start() }
+        session = Session(startMs, previous, frames).also { it.start() }
         return true
     }
 
@@ -133,7 +139,9 @@ class AudioEngine(context: Context) {
         streams.clear()
     }
 
-    private inner class Session(val startMs: Double, @Volatile private var previous: Session?) : Thread("am-audio-mixer") {
+    private inner class Session(
+        val startMs: Double, @Volatile private var previous: Session?, private val frames: FrameAudio?,
+    ) : Thread("am-audio-mixer") {
         @Volatile var stopRequested = false
         val rate = AudioTrack.getNativeOutputSampleRate(AudioManager.STREAM_MUSIC).takeIf { it > 0 } ?: 48_000
         val clock = AudioClock(startMs, rate).apply { submittedFrames = 0 }
@@ -147,6 +155,7 @@ class AudioEngine(context: Context) {
                 if (stopRequested) return
                 clock.stop(System.nanoTime())
                 stopRequested = true
+                frames?.stop()
                 output?.let { track -> runCatching { track.pause(); track.flush() } }
             }
         }
@@ -159,7 +168,7 @@ class AudioEngine(context: Context) {
             try {
                 if (stopRequested) return
                 val bytes = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
-                val bufferFrames = max(bytes / 8, BLOCK * 6)
+                val bufferFrames = max(bytes / 8, if (frames == null) BLOCK * 6 else BLOCK)
                 track = AudioTrack.Builder()
                     .setAudioAttributes(ATTRIBUTES)
                     .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
@@ -172,6 +181,10 @@ class AudioEngine(context: Context) {
                 }
                 preroll()
                 val out = FloatArray(BLOCK * 2)
+                if (frames != null) {
+                    playFrameAudio(track, frames, out)
+                    return
+                }
                 var written = 0L
                 repeat(3) {
                     if (stopRequested) return
@@ -215,6 +228,7 @@ class AudioEngine(context: Context) {
             } catch (e: Exception) {
                 if (stopRequested) return
                 Log.w("AMAudio", "Audio stream failed", e)
+                frames?.stop()
                 clock.failed = true
                 if (clock.wallStart == 0L) clock.wallStart = System.nanoTime()
                 while (!stopRequested) Thread.sleep(20)
@@ -246,19 +260,39 @@ class AudioEngine(context: Context) {
             synchronized(streams) { streams.values.forEach { it.restart() } }
         }
 
-        private fun writeAll(track: AudioTrack, block: FloatArray): Boolean {
+        private fun playFrameAudio(track: AudioTrack, frames: FrameAudio, out: FloatArray) {
+            val padding = if (Build.VERSION.SDK_INT >= 31) {
+                track.setStartThresholdInFrames((rate / 200).coerceIn(1, track.bufferSizeInFrames))
+                0
+            } else track.bufferSizeInFrames
+            if (padding > 0 && !writeAll(track, FloatArray(padding * 2))) return
+            synchronized(outputLock) {
+                if (stopRequested) return
+                track.play()
+            }
+            frames.stream(rate, BLOCK, position = {
+                ((track.playbackHeadPosition.toLong() and 0xffffffffL) - padding).coerceAtLeast(0)
+            }, idle = { mix.master(0f, 0f) }) { timeMs, count ->
+                keepStreams(timeMs)
+                mixBlock(out, timeMs, count)
+                writeAll(track, out, count)
+            }
+        }
+
+        private fun writeAll(track: AudioTrack, block: FloatArray, frames: Int = block.size / 2): Boolean {
+            val samples = frames * 2
             var offset = 0
-            while (offset < block.size && !stopRequested) {
-                val n = track.write(block, offset, block.size - offset, AudioTrack.WRITE_BLOCKING)
+            while (offset < samples && !stopRequested) {
+                val n = track.write(block, offset, samples - offset, AudioTrack.WRITE_BLOCKING)
                 check(n >= 0) { "AudioTrack.write returned $n" }
                 offset += n
             }
             return !stopRequested
         }
 
-        private fun mixBlock(out: FloatArray, t0: Double) {
-            mixStreams(clips, out, BLOCK, t0, rate, quality, rack, ::stream)
-            limiter.process(out, BLOCK)
+        private fun mixBlock(out: FloatArray, t0: Double, count: Int = BLOCK) {
+            mixStreams(clips, out, count, t0, rate, quality, rack, frames?.speed ?: 1.0, ::stream)
+            limiter.process(out, count)
             mix.master(limiter.left, limiter.right)
         }
     }
