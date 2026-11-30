@@ -25,6 +25,16 @@ class LiveHandoffTest {
         assertTrue(live.draws(true, 0, 0, true, surface, 0))
     }
 
+    @Test fun holdsThePreviousImageWhileALiveFrameIsCopiedIntoTheCache() {
+        val live = LiveHandoff()
+        live.onCached(29)
+        live.onLive(42L)
+        val fresh = RenderedView(42L, 1000)
+        assertTrue(live.draws(true, 30, 1000, false, fresh, 29, holdForCache = true))
+        assertTrue(live.draws(true, 30, 1000, true, fresh, 30, holdForCache = true))
+        assertFalse(live.draws(true, 30, 1000, false, fresh, 29))
+    }
+
     @Test fun holdsLastCachedFrameUntilLiveSurfaceRendersNewFrame() {
         val live = LiveHandoff()
         val stale = RenderedView(10L, 0)

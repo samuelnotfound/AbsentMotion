@@ -97,10 +97,13 @@ internal class LiveHandoff {
         }
     }
 
-    fun draws(playing: Boolean, frame: Int, timeMs: Int, ready: Boolean, rendered: RenderedView, shownFrame: Int): Boolean {
+    fun draws(
+        playing: Boolean, frame: Int, timeMs: Int, ready: Boolean, rendered: RenderedView, shownFrame: Int,
+        holdForCache: Boolean = false,
+    ): Boolean {
         if (ready && shownFrame == frame &&
             (playing || !rendered.exact || rendered.timeMs != timeMs || rendered.serial < requested)) return true
-        return (cached || rendered.serial < handoff) && shownFrame in cachedFrom..cachedTo
+        return (cached || rendered.serial < handoff || holdForCache) && shownFrame in cachedFrom..cachedTo
     }
 }
 
@@ -183,8 +186,12 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
     val background = Am.PreviewBg
     fun visible(shownFrame: Int): Boolean {
         val frame = state.frame
-        val ready = shownFrame == frame && PreviewCache.covers(frame)
-        return live.draws(state.playing, frame, state.timeMs, ready, rendered.value, shownFrame)
+        val timeMs = state.timeMs
+        val liveFrame = rendered.value
+        val covered = PreviewCache.covers(frame)
+        val copying = liveFrame.timeMs == timeMs && liveFrame.cacheWrite?.isCompleted == false
+        val holdForCache = state.playing && (covered || copying)
+        return live.draws(state.playing, frame, timeMs, shownFrame == frame && covered, liveFrame, shownFrame, holdForCache)
     }
     Canvas(Modifier.fillMaxSize()) {
         val shown = player.shown ?: return@Canvas
