@@ -635,12 +635,31 @@ object PreviewCache {
         if (!wanted()) return
         val width = (next.scene.width / next.divisor).coerceAtLeast(1)
         val height = (next.scene.height / next.divisor).coerceAtLeast(1)
-        if (captured.pixels.size.toLong() != width.toLong() * height * 4 || !heapRoom(width.toLong() * height * 12)) return
+        val frameBytes = width.toLong() * height * 4
+        if (!heapRoom(frameBytes * 3)) return
         val target = ensureStore(context, next, frame, cell, width, height, ::wanted) ?: return
         if (frame in target) return
-        withContext(Dispatchers.Default) { flattenOnChecker(captured.pixels, width, height, cell) }
+
+        val pixels = if (captured.pixels.size.toLong() == frameBytes) captured.pixels else {
+            fun accept() = captured.cacheWrite?.isCompleted == false && target === store && wanted() &&
+                state.playing && state.frameAccuratePlayback && state.frame == frame
+            if (!accept()) return
+            val retry = try {
+                state.engine.capturePreviewFrame(next.scene, captured.view.timeMs, width, height, next.accurateBlur, next.camera,
+                    allowPlaying = true, accept = ::accept)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Cannot copy preview frame " + frame, e)
+                null
+            } catch (_: OutOfMemoryError) {
+                null
+            }
+            retry?.takeIf { it.size.toLong() == frameBytes } ?: return
+        }
+        withContext(Dispatchers.Default) { flattenOnChecker(pixels, width, height, cell) }
         if (target !== store || !wanted()) return
-        if (target.stage(frame, captured.pixels)) {
+        if (target.stage(frame, pixels)) {
             revise()
             archiveDisplayedFrames(target, width, height)
             return
@@ -648,7 +667,7 @@ object PreviewCache {
         val encoder = try { Encoder(width, height) } catch (_: OutOfMemoryError) { return }
         var held = false
         try {
-            val bytes = withContext(Dispatchers.Default) { encoder.encodeOpaque(captured.pixels) } ?: return
+            val bytes = withContext(Dispatchers.Default) { encoder.encodeOpaque(pixels) } ?: return
             if (target !== store || !wanted()) return
             val at = state.frame
             val stored = withContext(Dispatchers.IO) {
@@ -796,7 +815,7 @@ object PreviewCache {
                         val valid = built.countIn(range)
                         progress = (valid.toFloat() / range.frameCount).coerceAtMost(0.99f)
                         if (valid == range.frameCount) Outcome.Done
-                        else renderFrames(state.engine, scene, range, valid, width, height, cell,
+                        else renderFrames(state.engine, scene, range, next.resources, width, height, cell,
                             next.accurateBlur, next.camera, built) { resources = it }
                     }
                 } catch (e: CancellationException) {
@@ -840,17 +859,20 @@ object PreviewCache {
     @Volatile private var stillNs = 0L
     @Volatile private var encodeNs = 0L
 
-    private suspend fun renderFrames(engine: EngineThread, scene: Scene, range: IntRange, covered: Int, width: Int, height: Int, cell: Float, accurateBlur: Boolean, camera: Boolean, built: FrameStore,
+    private suspend fun renderFrames(engine: EngineThread, scene: Scene, range: IntRange, previousResources: Long, width: Int, height: Int, cell: Float, accurateBlur: Boolean, camera: Boolean, built: FrameStore,
                                      ready: (Long) -> Unit): Outcome =
         engine.exportSession(scene.toXml(), Smoothing(), scene.fps) {
-            ready(engine.mediaRevision.value)
+            val resources = engine.mediaRevision.value
+            if (resources != previousResources) built.removeWhere { true }
+            ready(resources)
             stillNs = 0L
             encodeNs = 0L
             val encoders = arrayOf(Encoder(width, height), Encoder(width, height))
             try {
                 coroutineScope {
                     var pending: Pair<Int, Deferred<ByteArray?>>? = null
-                    var filled = covered
+                    var filled = built.countIn(range)
+                    progress = (filled.toFloat() / range.frameCount).coerceAtMost(0.99f)
                     var missing = false
                     suspend fun keep(): Outcome? {
                         val (frame, previous) = pending ?: return null
@@ -868,20 +890,22 @@ object PreviewCache {
                         progress = (filled.toFloat() / range.frameCount).coerceAtMost(0.99f)
                         return null
                     }
+                    suspend fun read(frame: Int): ByteArray? = try {
+                        previewStill(scene.frameStart(frame), width, height, accurateBlur, camera)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Cannot render work-area frame " + frame, e)
+                        null
+                    }
+
                     var index = 0
                     for (frame in range) {
                         if (stopRequested) return@coroutineScope keep() ?: Outcome.Stopped
                         if (frame in built) continue
                         if (!heapRoom(width.toLong() * height * 12)) return@coroutineScope keep() ?: Outcome.Full
                         val started = System.nanoTime()
-                        val pixels = try {
-                            previewStill(scene.frameStart(frame), width, height, accurateBlur, camera)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Cannot render work-area frame $frame", e)
-                            null
-                        }
+                        val pixels = read(frame) ?: if (stopRequested) null else read(frame)
                         stillNs += System.nanoTime() - started
                         keep()?.let { return@coroutineScope it }
                         if (pixels == null) {
@@ -951,8 +975,6 @@ object PreviewCache {
         rendered = null
         revise(force = true)
     }
-
-    fun forget() = remove()
 
     fun remove() {
         clear()

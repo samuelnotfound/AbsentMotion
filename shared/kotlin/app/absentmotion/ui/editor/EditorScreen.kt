@@ -398,12 +398,15 @@ private suspend fun EditorState.playFramesInOrder(range: IntRange, speed: Int, s
             pacing.reset(now)
         }
         val drawn = previewFrameDrawn(exactMode = true)
-        if (drawn) sound?.show(current)
         val timedOut = now - requestedAt >= 12_000_000_000L
         if (!drawn && timedOut) {
             playing = false
             return false
         }
+        val displayed = engine.rendered.value
+        if (!timedOut && displayed.serial >= previewViewSerial && displayed.timeMs == timeMs &&
+            displayed.cacheWrite?.isCompleted == false) continue
+        if (drawn) sound?.show(current)
         if (sound?.canAdvance(current, current == range.last) == false) {
             if (!timedOut) continue
             audio?.stop()

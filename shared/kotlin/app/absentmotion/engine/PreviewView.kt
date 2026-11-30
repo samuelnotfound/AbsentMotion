@@ -1,8 +1,17 @@
 package app.absentmotion.engine
 
 import app.absentmotion.model.Scene
+import androidx.compose.runtime.mutableStateOf
 
-data class RenderedView(val serial: Long, val timeMs: Int, val exact: Boolean = true)
+data class RenderedView(
+    val serial: Long, val timeMs: Int, val exact: Boolean = true, internal val cacheWrite: PreviewFrameWrite? = null,
+)
+
+class PreviewFrameWrite internal constructor() {
+    private val completed = mutableStateOf(false)
+    internal val isCompleted: Boolean get() = completed.value
+    internal fun complete() { completed.value = true }
+}
 
 data class SnapGuide(val vertical: Boolean, val at: Float, val wide: Boolean)
 
@@ -16,5 +25,8 @@ data class PreviewView(
     val cacheDisplay: Boolean = false,
 )
 
-internal data class DisplayedPreviewFrame(val scene: Scene, val view: PreviewView, val resources: Long, val pixels: ByteArray)
+internal data class DisplayedPreviewFrame(
+    val scene: Scene, val view: PreviewView, val resources: Long, val pixels: ByteArray,
+    val cacheWrite: PreviewFrameWrite?,
+)
 

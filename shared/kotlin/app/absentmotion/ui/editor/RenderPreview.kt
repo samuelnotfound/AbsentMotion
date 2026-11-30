@@ -141,8 +141,7 @@ internal fun PreRenderCell(state: EditorState, modifier: Modifier) {
                 when (status) {
                     PreviewCache.PreRender.Rendering -> PreviewCache.cancel()
                     PreviewCache.PreRender.Ready -> PreviewCache.pause()
-                    PreviewCache.PreRender.Outdated -> PreviewCache.forget()
-                    else -> PreviewCache.render(state, context, scope)
+                    PreviewCache.PreRender.Outdated, PreviewCache.PreRender.None -> PreviewCache.render(state, context, scope)
                 }
             },
         ),

@@ -204,12 +204,17 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     SideEffect {
-        PreviewCache.checkerCell = 25f * (if (refPx > 0f) refPx else size.width / 1080f) / (scale / viewZoom).coerceAtLeast(0.001f) / divisor
+        if (size.width > 0 && scale > 0f) {
+            PreviewCache.checkerCell = 25f * (if (refPx > 0f) refPx else size.width / 1080f) / (scale / viewZoom).coerceAtLeast(0.001f) / divisor
+        }
     }
     LaunchedEffect(state, context, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             launch {
-                state.engine.displayedFrames.collect { PreviewCache.rememberDisplayedFrame(state, context, it) }
+                state.engine.displayedFrames.collect { frame ->
+                    try { PreviewCache.rememberDisplayedFrame(state, context, frame) }
+                    finally { frame.cacheWrite?.complete() }
+                }
             }
             snapshotFlow {
                 if (state.settings.backgroundPreview && !state.playing && !state.timelineScrubbing && !state.exportOpen &&
@@ -225,7 +230,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
             }
         }
     }
-    LaunchedEffect(baseView, scene.node, state.previewChange) {
+    LaunchedEffect(baseView, scene.node, state.previewChange, mediaRevision, state.settings.backgroundPreview, PreviewCache.paused) {
         if (baseView != null) {
             snapshotFlow {
                 val frame = state.frame

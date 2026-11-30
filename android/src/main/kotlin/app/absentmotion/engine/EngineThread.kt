@@ -75,9 +75,14 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     private val handler = Handler(thread.looper)
     private val dispatcher = handler.asCoroutineDispatcher()
     private val mediaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val displayedFramesChannel = Channel<DisplayedPreviewFrame>(capacity = 2, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val displayedFramesChannel = Channel<DisplayedPreviewFrame>(
+        capacity = 2, onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        onUndeliveredElement = { it.cacheWrite?.complete() },
+    )
     internal val displayedFrames = displayedFramesChannel.receiveAsFlow()
-    private data class PreviewRead(val scene: Scene, val view: PreviewView, val resources: Long)
+    private data class PreviewRead(
+        val scene: Scene, val view: PreviewView, val resources: Long, val cacheWrite: PreviewFrameWrite?,
+    )
 
     private val previewReads = LinkedHashMap<Long, PreviewRead>()
     private var previewReadSerial = 0L
@@ -262,6 +267,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             target = 0L
             engine?.close()
             engine = null
+            previewReads.values.forEach { it.cacheWrite?.complete() }
             previewReads.clear()
             previewReadSerial = 0L
             waitingForPreviewRead = false
@@ -703,10 +709,12 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     if (RenderStats.recording) RenderStats.add((System.nanoTime() - started) / 1e6, v.timeMs)
                     renders++
                     if (presentedTo.value !== surface) presentedTo.value = surface
-                    renderedView.value = RenderedView(shownSerial, v.timeMs, exact)
+                    val cacheWrite = if (readSerial > 0L && playing && v.frameAccurate) PreviewFrameWrite() else null
+                    val previousWrite = renderedView.value.takeIf { it.serial == shownSerial }?.cacheWrite
+                    renderedView.value = RenderedView(shownSerial, v.timeMs, exact, cacheWrite ?: previousWrite)
                     if (cacheScene != null && readSerial > 0L) {
                         previewReadSerial = readSerial
-                        previewReads[readSerial] = PreviewRead(cacheScene, v, resources)
+                        previewReads[readSerial] = PreviewRead(cacheScene, v, resources, cacheWrite)
                         collectPreviewReads()
                     }
                 }
@@ -731,11 +739,15 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 native.takeScrubFrame(serial)
             } catch (_: OutOfMemoryError) {
                 pending.remove()
+                read.cacheWrite?.complete()
                 Log.w("AMEngine", "Not enough memory to copy a preview frame")
                 continue
             } ?: break
             pending.remove()
-            if (pixels.isNotEmpty()) displayedFramesChannel.trySend(DisplayedPreviewFrame(read.scene, read.view, read.resources, pixels))
+            if (pixels.isNotEmpty() || read.cacheWrite != null) {
+                val frame = DisplayedPreviewFrame(read.scene, read.view, read.resources, pixels, read.cacheWrite)
+                if (displayedFramesChannel.trySend(frame).isFailure) read.cacheWrite?.complete()
+            }
         }
         if (previewReads.isNotEmpty()) handler.postDelayed(pollPreviewReads, 4L)
     }
@@ -989,6 +1001,8 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             try { videos?.close() }
             finally {
                 handler.post {
+                    previewReads.values.forEach { it.cacheWrite?.complete() }
+                    previewReads.clear()
                     try {
                         val previous = target
                         target = 0L
