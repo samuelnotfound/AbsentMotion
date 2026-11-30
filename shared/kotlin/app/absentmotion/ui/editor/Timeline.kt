@@ -2661,7 +2661,7 @@ private fun DrawScope.drawTimeline(view: TimelineView, measurer: TextMeasurer, s
     if (desktop) drawRect(Am.Panel, Offset.Zero, Size(rulerLeft, size.height))
     if (view.layers.isNotEmpty()) {
         drawWorkArea(view, time, rulerLeft)
-        if (!state.inGroup) drawCacheBar(state, time, rulerLeft)
+        drawCacheBar(state, time, rulerLeft)
     }
     clipRect(left = rulerLeft) {
         if (desktop) drawDeskRulerLabels(view, time, measurer, styles)

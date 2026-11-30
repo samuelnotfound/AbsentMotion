@@ -222,7 +222,7 @@ public:
                          const FrameCrop& crop) override;
     int renderScene(Target*, double timeMs, float scale, float dx, float dy, uint32_t background,
                     int64_t selectedId, int handles, const PreviewOptions& view) override;
-    bool takeScrubFrame(int64_t serial, std::vector<uint8_t>* rgba) override;
+    int takeScrubFrame(int64_t serial, std::vector<uint8_t>* rgba) override;
     void setCameraView(bool on) override { fCameraView = on; }
     void setEditorCamera(const EditorCamera& camera) override { fEditorCamera = camera; }
     void setAccurateBlur(bool on) override { fAccurateBlur = on; }
@@ -1310,20 +1310,21 @@ void EngineImpl::readScrubFrame(SkSurface* frame, int64_t serial) {
     }
 }
 
-bool EngineImpl::takeScrubFrame(int64_t serial, std::vector<uint8_t>* rgba) {
-    if (fGpuFailed || !fScrubRead) return false;
+int EngineImpl::takeScrubFrame(int64_t serial, std::vector<uint8_t>* rgba) {
+    if (fGpuFailed || !fScrubRead) return -1;
     if (fGraphite) fGraphite->checkAsyncWorkCompletion();
     else fGanesh->checkAsyncWorkCompletion();
-    if (!fScrubRead->ready.load() || fScrubRead->serial != serial) return false;
+    if (fScrubRead->serial != serial) return -1;
+    if (!fScrubRead->ready.load()) return 0;
     const auto read = std::move(fScrubRead);
-    if (!read->result) return false;
+    if (!read->result) return -1;
     const size_t row = (size_t)read->width * 4;
     rgba->resize(row * read->height);
     const auto* src = static_cast<const uint8_t*>(read->result->data(0));
     for (int y = 0; y < read->height; ++y) {
         memcpy(rgba->data() + y * row, src + y * read->result->rowBytes(0), row);
     }
-    return true;
+    return 1;
 }
 
 int EngineImpl::renderFrame(Target* target, double timeMs, uint32_t background, int64_t presentTimeNs) {

@@ -75,10 +75,10 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     private val handler = Handler(thread.looper)
     private val dispatcher = handler.asCoroutineDispatcher()
     private val mediaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val scrubFramesChannel = Channel<ScrubFrame>(Channel.RENDEZVOUS)
-    internal val scrubFrames = scrubFramesChannel.receiveAsFlow()
-    private var scrubRead: Job? = null
-    private var scrubSerial = 0L
+    private val displayedFramesChannel = Channel<DisplayedPreviewFrame>(Channel.CONFLATED)
+    internal val displayedFrames = displayedFramesChannel.receiveAsFlow()
+    private var previewRead: Job? = null
+    private var previewReadSerial = 0L
     val fonts = context?.let { FontLibrary(it) }
     private var fontJob: Job? = null
     private var effectLabelsJob: Job? = null
@@ -672,7 +672,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     if (watchedFrames >= 0) { gpuCheck?.trying(native.openGl); closeWatchLater() }
                 }
                 val cacheScene = mediaScene?.takeIf {
-                    exact && v.cacheScrub && !playing && scrubRead?.isActive != true && shownSerial != scrubSerial
+                    exact && v.cacheDisplay && previewRead?.isActive != true && shownSerial != previewReadSerial
                 }
                 val readSerial = if (cacheScene != null) shownSerial else 0L
                 val started = System.nanoTime()
@@ -687,7 +687,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     renders++
                     if (presentedTo.value !== surface) presentedTo.value = surface
                     renderedView.value = RenderedView(shownSerial, v.timeMs, exact)
-                    if (cacheScene != null && readSerial > 0L) readScrubFrame(native, cacheScene, v, readSerial)
+                    if (cacheScene != null && readSerial > 0L) readDisplayedFrame(native, cacheScene, v, readSerial)
                 }
             }
         } catch (e: Exception) {
@@ -699,18 +699,18 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         }
     }
 
-    private fun readScrubFrame(native: NativeEngine, scene: Scene, view: PreviewView, serial: Long) {
-        scrubSerial = serial
+    private fun readDisplayedFrame(native: NativeEngine, scene: Scene, view: PreviewView, serial: Long) {
+        previewReadSerial = serial
         val resources = mediaRevision.value
-        scrubRead = mediaScope.launch {
-            repeat(10) {
-                delay(8)
+        previewRead = mediaScope.launch {
+            repeat(24) {
+                delay(5)
                 val pixels = withContext(dispatcher) {
-                    if (closed || engine !== native || capturing) return@withContext null
+                    if (closed || engine !== native || capturing) return@withContext ByteArray(0)
                     native.takeScrubFrame(serial)
                 }
                 if (pixels != null) {
-                    scrubFramesChannel.send(ScrubFrame(scene, view, resources, pixels))
+                    if (pixels.isNotEmpty()) displayedFramesChannel.trySend(DisplayedPreviewFrame(scene, view, resources, pixels))
                     return@launch
                 }
             }
@@ -958,6 +958,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     @Synchronized fun close() {
         if (closed) return
         closed = true
+        displayedFramesChannel.cancel()
         audio?.close()
         mediaJob?.cancel()
         mediaScope.launch {

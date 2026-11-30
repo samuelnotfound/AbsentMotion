@@ -209,7 +209,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     LaunchedEffect(state, context, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             launch {
-                state.engine.scrubFrames.collect { PreviewCache.rememberScrubbedFrame(state, context, it) }
+                state.engine.displayedFrames.collect { PreviewCache.rememberDisplayedFrame(state, context, it) }
             }
             snapshotFlow {
                 if (state.settings.backgroundPreview && !state.playing && !state.timelineScrubbing && !state.exportOpen &&
@@ -230,7 +230,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
             snapshotFlow { Triple(state.timeMs, state.frame, cachedMoving.value) }.collect { (timeMs, frame, cached) ->
                 if (cached) live.onCached(frame)
                 else {
-                    val view = baseView.copy(timeMs = timeMs, cacheScrub = PreviewCache.wantsScrubFrame(state, frame))
+                    val view = baseView.copy(timeMs = timeMs, cacheDisplay = PreviewCache.wantsDisplayedFrame(state, frame))
                     state.previewView = view
                     state.previewViewSerial = state.engine.setView(view)
                     live.onLive(state.previewViewSerial)

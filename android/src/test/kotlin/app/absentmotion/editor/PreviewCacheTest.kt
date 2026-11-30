@@ -27,6 +27,42 @@ class PreviewCacheTest {
         assertFalse(directory.exists())
     }
 
+    @Test fun displayedFramesCountInRamBeforeTheyAreCompressed() {
+        val directory = java.nio.file.Files.createTempDirectory("preview-stage").toFile()
+        FrameStore(0, budget = 20, spill = directory, memoryBudget = 8, stagingBudget = 4).use { store ->
+            val pixels = byteArrayOf(10, 20, 30, 40)
+            assertTrue(store.put(3, byteArrayOf(4, 3, 2, 1)))
+            assertTrue(store.stage(4, pixels))
+            assertTrue(store.read(4)?.raw == true)
+            assertArrayEquals(pixels, store[4])
+            assertEquals(listOf(3..4), store.runs(onDisk = false))
+            assertFalse(store.stage(5, pixels.copyOf()))
+
+            val pending = requireNotNull(store.nextStagedFrame())
+            val compressed = byteArrayOf(3, 2)
+            assertTrue(store.archive(pending, compressed))
+            assertFalse(requireNotNull(store.read(4)).raw)
+            assertArrayEquals(compressed, store[4])
+            assertEquals(listOf(4..4), store.runs(onDisk = true))
+            assertTrue(store.stage(5, pixels.copyOf()))
+        }
+    }
+
+    @Test fun anInFlightCompressionCannotOverwriteARemappedFrame() {
+        FrameStore(0, budget = 12, memoryBudget = 12, stagingBudget = 4).use { store ->
+            val pixels = byteArrayOf(1, 2, 3, 4)
+            assertTrue(store.stage(4, pixels))
+            val old = requireNotNull(store.nextStagedFrame())
+            store.remap { it + 1 }
+            assertFalse(store.archive(old, byteArrayOf(0)))
+            assertEquals(5, store.nextStagedFrame()?.index)
+            assertArrayEquals(pixels, store[5])
+            assertTrue(store.archive(requireNotNull(store.nextStagedFrame()), byteArrayOf(0)))
+            assertNull(store.nextStagedFrame())
+            assertEquals(1L, store.bytes)
+        }
+    }
+
     private val mib = 1L shl 20
 
     @Test fun theBudgetIsAShareOfTheMemoryClassWithAHardCap() {

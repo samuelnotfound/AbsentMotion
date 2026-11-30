@@ -21,7 +21,7 @@ import androidx.compose.runtime.setValue
 import app.absentmotion.R
 import app.absentmotion.Tier
 import app.absentmotion.engine.EngineThread
-import app.absentmotion.engine.ScrubFrame
+import app.absentmotion.engine.DisplayedPreviewFrame
 import app.absentmotion.export.Smoothing
 import app.absentmotion.model.Scene
 import java.io.ByteArrayOutputStream
@@ -33,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -105,14 +106,22 @@ class FrameStore(
     val raw: Boolean = false,
     private val spill: java.io.File? = null,
     private val memoryBudget: Long = budget,
+    private val stagingBudget: Long = 0L,
 ) : java.io.Closeable {
-    private data class Record(val data: ByteArray?, val offset: Long, val size: Int, val saved: java.io.File? = null)
+    internal data class FrameBytes(val bytes: ByteArray, val raw: Boolean)
+    internal data class StagedFrame(val index: Int, val pixels: ByteArray)
+    private data class Record(
+        val data: ByteArray?, val offset: Long, val size: Int, val saved: java.io.File? = null, val staged: Boolean = false,
+    )
     private val records = java.util.TreeMap<Int, Record>()
+    private val staged = LinkedHashSet<Int>()
+    private var stagedBytes = 0L
     private val disk = file?.let { java.io.RandomAccessFile(it, "rw").apply { setLength(0) } }
     private var end = 0L
     private var spillId = 0L
     private var memoryBytes = 0L
     private var diskBytes = 0L
+    private var pendingDiskBytes = 0L
     private var closed = false
     @Volatile var bytes = 0L
         private set
@@ -128,14 +137,80 @@ class FrameStore(
     @Synchronized fun countIn(range: IntRange): Int =
         if (range.isEmpty()) 0 else records.subMap(range.first, true, range.last, true).size
 
+    @Synchronized internal fun stage(index: Int, pixels: ByteArray): Boolean {
+        if (closed || index < 0 || index in records || stagedBytes + pixels.size > stagingBudget ||
+            memoryBytes + pixels.size > memoryBudget || bytes + pixels.size > budget) return false
+        records[index] = Record(pixels, 0L, pixels.size, staged = true)
+        staged.add(index)
+        stagedBytes += pixels.size
+        memoryBytes += pixels.size
+        bytes += pixels.size
+        count = records.size
+        return true
+    }
+
+    @Synchronized internal fun nextStagedFrame(): StagedFrame? =
+        staged.firstOrNull()?.let { index -> records[index]?.data?.let { StagedFrame(index, it) } }
+
+    internal fun archive(frame: StagedFrame, encoded: ByteArray): Boolean {
+        val path = synchronized(this) {
+            val current = records[frame.index] ?: return false
+            if (!current.staged || current.data !== frame.pixels || !fits(current, encoded.size)) return false
+            if (spill == null || fitsInMemory(current, encoded.size)) return put(frame.index, encoded)
+            if (!fitsOnDisk(encoded.size)) return false
+            pendingDiskBytes += encoded.size
+            java.io.File(spill, (spillId++).toString() + ".frame")
+        }
+        var saved = false
+        try {
+            path.writeBytes(encoded)
+            synchronized(this) {
+                val current = records[frame.index]
+                if (current == null || !current.staged || current.data !== frame.pixels || !fits(current, encoded.size)) return false
+                diskBytes += encoded.size
+                replace(frame.index, Record(null, 0L, encoded.size, path))
+                saved = true
+            }
+            return true
+        } catch (_: java.io.IOException) {
+            return false
+        } finally {
+            val leftover = if (!saved && !path.delete()) path.length() else 0L
+            synchronized(this) {
+                diskBytes += leftover
+                pendingDiskBytes -= encoded.size
+                if (closed && pendingDiskBytes == 0L) spill?.delete()
+            }
+        }
+    }
+
+    private fun fits(previous: Record?, size: Int) =
+        !closed && bytes - (previous?.size ?: 0) + size <= budget
+
+    private fun fitsInMemory(previous: Record?, size: Int): Boolean {
+        val previousStaged = previous?.takeIf { it.staged }?.size ?: 0
+        val reserve = (stagingBudget - stagedBytes + previousStaged).coerceAtLeast(0L)
+        return memoryBytes - (previous?.data?.size ?: 0) + size <= memoryBudget - reserve
+    }
+
+    private fun fitsOnDisk(size: Int) = diskBytes + pendingDiskBytes + size <= budget - memoryBudget
+
+    private fun replace(index: Int, record: Record) {
+        records.put(index, record)?.let(::release)
+        staged.remove(index)
+        if (record.data != null) memoryBytes += record.size
+        bytes += record.size
+        count = records.size
+    }
+
     @Synchronized fun put(index: Int, frame: ByteArray): Boolean {
-        if (closed || index < 0 || bytes - (records[index]?.size ?: 0) + frame.size > budget) return false
         val previous = records[index]
+        if (index < 0 || !fits(previous, frame.size)) return false
         val target = disk
         val offset = end
-        val keepInMemory = target == null && (spill == null || memoryBytes - (previous?.data?.size ?: 0) + frame.size <= memoryBudget)
+        val keepInMemory = target == null && (spill == null || fitsInMemory(previous, frame.size))
         val saved = if (target == null && !keepInMemory) {
-            if (diskBytes + frame.size > budget - memoryBudget) return false
+            if (!fitsOnDisk(frame.size)) return false
             val path = java.io.File(spill, "${spillId++}.frame")
             try { path.writeBytes(frame) } catch (_: java.io.IOException) {
                 if (!path.delete()) diskBytes += path.length()
@@ -149,23 +224,20 @@ class FrameStore(
             catch (_: java.io.IOException) { return false }
             end += frame.size
         }
-        previous?.let(::release)
-        val record = Record(frame.takeIf { keepInMemory }, offset, frame.size, saved)
-        if (keepInMemory) memoryBytes += frame.size
-        records[index] = record
-        bytes += frame.size
-        count = records.size
+        replace(index, Record(frame.takeIf { keepInMemory }, offset, frame.size, saved))
         return true
     }
 
     private fun release(record: Record) {
         bytes -= record.size
         if (record.data != null) memoryBytes -= record.size
+        if (record.staged) stagedBytes -= record.size
         record.saved?.let { saved -> if (saved.delete() || !saved.exists()) diskBytes -= record.size }
     }
 
     @Synchronized fun remove(frame: Int): Boolean {
         val record = records.remove(frame) ?: return false
+        staged.remove(frame)
         release(record)
         count = records.size
         return true
@@ -175,7 +247,11 @@ class FrameStore(
         val iterator = records.entries.iterator()
         while (iterator.hasNext()) {
             val record = iterator.next()
-            if (remove(record.key)) { release(record.value); iterator.remove() }
+            if (remove(record.key)) {
+                staged.remove(record.key)
+                release(record.value)
+                iterator.remove()
+            }
         }
         count = records.size
     }
@@ -189,6 +265,8 @@ class FrameStore(
         }
         records.clear()
         records.putAll(reused)
+        staged.clear()
+        for ((index, record) in records) if (record.staged) staged.add(index)
         count = records.size
     }
 
@@ -197,9 +275,7 @@ class FrameStore(
         fun distance(f: Int) = if (f >= at) (f - at).toLong() else 2L * (at - f)
         val victim = if (distance(records.firstKey()) >= distance(records.lastKey())) records.firstKey() else records.lastKey()
         if (distance(victim) <= distance(frame)) return false
-        release(records.remove(victim)!!)
-        count = records.size
-        return true
+        return remove(victim)
     }
 
     @Synchronized fun runs(onDisk: Boolean? = null): List<IntRange> {
@@ -219,13 +295,15 @@ class FrameStore(
 
     @Synchronized fun inMemory(frame: Int): Boolean = records[frame]?.data != null
 
-    @Synchronized operator fun get(frame: Int): ByteArray? {
+    operator fun get(frame: Int): ByteArray? = read(frame)?.bytes
+
+    @Synchronized internal fun read(frame: Int): FrameBytes? {
         if (closed) return null
         val record = records[frame] ?: return null
-        record.data?.let { return it }
-        return try {
+        val pixels = record.data ?: try {
             record.saved?.readBytes() ?: ByteArray(record.size).also { disk!!.seek(record.offset); disk.readFully(it) }
-        } catch (_: java.io.IOException) { null }
+        } catch (_: java.io.IOException) { return null }
+        return FrameBytes(pixels, raw || record.staged)
     }
 
     @Synchronized override fun close() {
@@ -234,6 +312,7 @@ class FrameStore(
         runCatching { disk?.close() }
         records.values.forEach(::release)
         records.clear()
+        staged.clear()
         bytes = 0L
         count = 0
         file?.delete()
@@ -325,12 +404,19 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     private fun decode(frame: Int, version: Long): Decoded? {
         synchronized(this) { decoded[frame] }?.let { return it }
         if (frame !in store) return null
-        val bytes = store[frame] ?: return lost(frame)
+        val entry = store.read(frame) ?: return lost(frame)
         val reuse = synchronized(this) { victim() }
-        val made = if (store.raw) {
-            Decoded(null, (try { rawFrameImage(bytes, width, height) } catch (_: OutOfMemoryError) { null }) ?: return lost(frame))
+        val made = if (entry.raw && !store.raw) {
+            val bitmap = try {
+                (reuse ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)).apply {
+                    copyPixelsFromBuffer(ByteBuffer.wrap(entry.bytes))
+                }
+            } catch (_: OutOfMemoryError) { return null }
+            Decoded(bitmap, bitmap.asImageBitmap())
+        } else if (entry.raw) {
+            Decoded(null, (try { rawFrameImage(entry.bytes, width, height) } catch (_: OutOfMemoryError) { null }) ?: return lost(frame))
         } else {
-            val bitmap = decodeEncoded(bytes, reuse) ?: return lost(frame)
+            val bitmap = decodeEncoded(entry.bytes, reuse) ?: return lost(frame)
             Decoded(bitmap, bitmap.asImageBitmap())
         }
         synchronized(this) {
@@ -365,7 +451,7 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
             else frame in minOf(target, end)..maxOf(target, end)
         val frame = decoded.keys.filter { it !in recent && !upcoming(it) }.maxByOrNull { abs(it - target) } ?: return null
         val removed = decoded.remove(frame) ?: return null
-        if (store.raw) releaseFrameImage(removed.image)
+        if (removed.bitmap == null) releaseFrameImage(removed.image)
         return removed.bitmap
     }
 
@@ -409,9 +495,22 @@ object PreviewCache {
     var revision by mutableLongStateOf(0L)
         private set
     private var revisedNs = 0L
+    private var revisionPending = false
+    private val publishRevision = Runnable {
+        revisionPending = false
+        revisedNs = System.nanoTime()
+        revision++
+    }
+
     private fun revise(force: Boolean = false) {
-        val now = System.nanoTime()
-        if (force || now - revisedNs > 100_000_000L) { revisedNs = now; revision++ }
+        val remaining = 50_000_000L - (System.nanoTime() - revisedNs)
+        if (force || remaining <= 0) {
+            if (revisionPending) main.removeCallbacks(publishRevision)
+            publishRevision.run()
+        } else if (!revisionPending) {
+            revisionPending = true
+            main.postDelayed(publishRevision, (remaining + 999_999L) / 1_000_000L)
+        }
     }
     fun runsFor(state: EditorState, onDisk: Boolean): List<IntRange> =
         if (!paused && phase == Phase.Ready && key?.matchesFrames(keyOf(state)) == true) {
@@ -422,6 +521,8 @@ object PreviewCache {
     private var preparedCell = 0f
     private var cleanedCache = false
     private val cleanup = CoroutineScope(Dispatchers.IO)
+    private val archiveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var archiveJob: Job? = null
     private val main by lazy { Handler(Looper.getMainLooper()) }
 
     val first: Int get() = store?.first ?: 0
@@ -468,7 +569,9 @@ object PreviewCache {
         }
         val disk = diskBudget(folder.usableSpace)
         val spill = if (disk > 0L) java.io.File(folder, CACHE_PREFIX + System.nanoTime()).takeIf { it.mkdir() } else null
-        return FrameStore(first, memory + (if (spill != null) disk else 0L), spill = spill, memoryBudget = memory)
+        val frameBytes = width.toLong() * height * 4L
+        val staging = minOf(memory, maxOf(frameBytes, memory * 3 / 4), 24 * MIB, frameBytes * 6)
+        return FrameStore(first, memory + (if (spill != null) disk else 0L), spill = spill, memoryBudget = memory, stagingBudget = staging)
     }
 
     private suspend fun ensureStore(
@@ -502,13 +605,13 @@ object PreviewCache {
         return store
     }
 
-    private fun canCacheScrub(state: EditorState) =
-        state.settings.backgroundPreview && !state.playing && !state.exportOpen && !paused && phase != Phase.Rendering &&
+    private fun canCacheDisplay(state: EditorState) =
+        state.settings.backgroundPreview && !state.exportOpen && !paused && phase != Phase.Rendering &&
             state.previewChange == null && state.editorCamera == null && state.drawing == null &&
             state.soloMode == 0 && !state.pixelMode && state.scene.layers.isNotEmpty()
 
-    internal fun wantsScrubFrame(state: EditorState, frame: Int): Boolean {
-        if (!state.timelineScrubbing || !canCacheScrub(state)) return false
+    internal fun wantsDisplayedFrame(state: EditorState, frame: Int): Boolean {
+        if (!canCacheDisplay(state)) return false
         val next = keyOf(state)
         if (!next.camera && next.scene.layers.any { it.kind == "camera" }) return false
         val width = (next.scene.width / next.divisor).coerceAtLeast(1)
@@ -516,13 +619,13 @@ object PreviewCache {
         return !(key?.matchesFrames(next) == true && covers(frame)) && heapRoom(width.toLong() * height * 12)
     }
 
-    internal suspend fun rememberScrubbedFrame(state: EditorState, context: Context, captured: ScrubFrame) {
+    internal suspend fun rememberDisplayedFrame(state: EditorState, context: Context, captured: DisplayedPreviewFrame) {
         val next = keyOf(state)
         val rendered = next.copy(scene = captured.scene, resources = captured.resources, divisor = captured.view.divisor,
             accurateBlur = captured.view.accurateBlur, camera = captured.view.camera)
         val frame = next.scene.frameAt(captured.view.timeMs)
         val cell = checkerCell
-        fun wanted() = canCacheScrub(state) && next.matchesFrames(rendered) &&
+        fun wanted() = canCacheDisplay(state) && next.matchesFrames(rendered) &&
             next.matchesFrames(keyOf(state)) && checkerCell == cell && frame in 0..next.scene.lastFrame
         if (!wanted()) return
         val width = (next.scene.width / next.divisor).coerceAtLeast(1)
@@ -530,10 +633,17 @@ object PreviewCache {
         if (captured.pixels.size.toLong() != width.toLong() * height * 4 || !heapRoom(width.toLong() * height * 12)) return
         val target = ensureStore(context, next, frame, cell, width, height, ::wanted) ?: return
         if (frame in target) return
+        withContext(Dispatchers.Default) { flattenOnChecker(captured.pixels, width, height, cell) }
+        if (target !== store || !wanted()) return
+        if (target.stage(frame, captured.pixels)) {
+            revise()
+            archiveDisplayedFrames(target, width, height)
+            return
+        }
         val encoder = try { Encoder(width, height) } catch (_: OutOfMemoryError) { return }
         var held = false
         try {
-            val bytes = withContext(Dispatchers.Default) { encoder.encode(captured.pixels, cell) } ?: return
+            val bytes = withContext(Dispatchers.Default) { encoder.encodeOpaque(captured.pixels) } ?: return
             if (target !== store || !wanted()) return
             val at = state.frame
             val stored = withContext(Dispatchers.IO) {
@@ -550,9 +660,34 @@ object PreviewCache {
                 revise()
             }
         } catch (_: OutOfMemoryError) {
-            Log.w(TAG, "Not enough memory to retain a scrub frame")
+            Log.w(TAG, "Not enough memory to retain a preview frame")
         } finally {
             if (!held) encoder.bitmap.recycle()
+        }
+    }
+
+    private fun archiveDisplayedFrames(target: FrameStore, width: Int, height: Int) {
+        if (archiveJob?.isActive == true || target.nextStagedFrame() == null) return
+        archiveJob = archiveScope.launch {
+            val encoder = try { withContext(Dispatchers.Default) { Encoder(width, height) } }
+            catch (_: OutOfMemoryError) { return@launch }
+            try {
+                while (target === store && phase == Phase.Ready && !paused) {
+                    val frame = target.nextStagedFrame() ?: break
+                    val encoded = withContext(Dispatchers.Default) { encoder.encodeOpaque(frame.pixels) } ?: break
+                    if (target !== store || phase != Phase.Ready || paused) break
+                    val stored = withContext(Dispatchers.IO) { target.archive(frame, encoded) }
+                    if (stored && target === store) revise()
+                    else {
+                        val pending = target.nextStagedFrame()
+                        if (pending != null && pending.index == frame.index && pending.pixels === frame.pixels) break
+                    }
+                }
+            } catch (_: OutOfMemoryError) {
+                Log.w(TAG, "Not enough memory to compress a preview frame")
+            } finally {
+                encoder.bitmap.recycle()
+            }
         }
     }
 
@@ -687,6 +822,10 @@ object PreviewCache {
 
         fun encode(pixels: ByteArray, cell: Float): ByteArray? {
             flattenOnChecker(pixels, width, height, cell)
+            return encodeOpaque(pixels)
+        }
+
+        fun encodeOpaque(pixels: ByteArray): ByteArray? {
             bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(pixels))
             out.reset()
             return if (bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) out.toByteArray() else null
@@ -785,6 +924,7 @@ object PreviewCache {
         player = createPlayer(built, width, height)
         phase = Phase.Ready
         progress = 1f
+        if (!paused) archiveDisplayedFrames(built, width, height)
         if (outcome == Outcome.Failed) {
             toast(context, context.getString(R.string.preview_cache_failed))
         } else if ((outcome != Outcome.Stopped || memoryStopped) && built.countIn(area) < area.frameCount) {
@@ -820,6 +960,8 @@ object PreviewCache {
         memoryStopped = false
         job?.cancel()
         job = null
+        archiveJob?.cancel()
+        archiveJob = null
         val previousStore = store
         store = null
         if (previousStore?.hasSpill == true) cleanup.launch { previousStore.close() } else previousStore?.close()
