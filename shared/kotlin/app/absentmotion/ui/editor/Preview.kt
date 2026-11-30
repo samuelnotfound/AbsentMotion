@@ -193,11 +193,13 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val cacheMatch by remember(state, mediaRevision) { derivedStateOf { cacheMatches(state, mediaRevision) } }
     val cacheUsable = cacheMatch && PreviewCache.player != null
     val usable = rememberUpdatedState(cacheUsable)
-    val cachedPlaying = remember(state) {
+    val cachedMoving = remember(state) {
         derivedStateOf {
-            usable.value && state.playing && PreviewCache.player?.shown?.frame == state.frame && PreviewCache.covers(state.frame)
+            usable.value && (state.playing || state.timelineScrubbing) &&
+                PreviewCache.player?.shown?.frame == state.frame && PreviewCache.covers(state.frame)
         }
     }
+    val cachedPlaying = remember(state) { derivedStateOf { state.playing && cachedMoving.value } }
     val live = remember { LiveHandoff() }
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -206,6 +208,9 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     }
     LaunchedEffect(state, context, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            launch {
+                state.engine.scrubFrames.collect { PreviewCache.rememberScrubbedFrame(state, context, it) }
+            }
             snapshotFlow {
                 if (state.settings.backgroundPreview && !state.playing && !state.timelineScrubbing && !state.exportOpen &&
                     PreviewCache.phase != PreviewCache.Phase.Rendering && !PreviewCache.paused && size.width > 0 &&
@@ -222,10 +227,10 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     }
     LaunchedEffect(baseView, scene.node, state.previewChange) {
         if (baseView != null) {
-            snapshotFlow { Triple(state.timeMs, state.frame, cachedPlaying.value) }.collect { (timeMs, frame, cached) ->
+            snapshotFlow { Triple(state.timeMs, state.frame, cachedMoving.value) }.collect { (timeMs, frame, cached) ->
                 if (cached) live.onCached(frame)
                 else {
-                    val view = baseView.copy(timeMs = timeMs)
+                    val view = baseView.copy(timeMs = timeMs, cacheScrub = PreviewCache.wantsScrubFrame(state, frame))
                     state.previewView = view
                     state.previewViewSerial = state.engine.setView(view)
                     live.onLive(state.previewViewSerial)

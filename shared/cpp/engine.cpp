@@ -16,6 +16,7 @@
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cinttypes>
 #include <cmath>
@@ -221,6 +222,7 @@ public:
                          const FrameCrop& crop) override;
     int renderScene(Target*, double timeMs, float scale, float dx, float dy, uint32_t background,
                     int64_t selectedId, int handles, const PreviewOptions& view) override;
+    bool takeScrubFrame(int64_t serial, std::vector<uint8_t>* rgba) override;
     void setCameraView(bool on) override { fCameraView = on; }
     void setEditorCamera(const EditorCamera& camera) override { fEditorCamera = camera; }
     void setAccurateBlur(bool on) override { fAccurateBlur = on; }
@@ -353,6 +355,15 @@ private:
     };
     std::map<MediaKey, std::vector<ImportedTexture>> fImported;
     sk_sp<GrDirectContext> fGanesh;
+    struct ScrubRead {
+        int64_t serial;
+        int width;
+        int height;
+        std::atomic<bool> ready{false};
+        std::unique_ptr<const SkImage::AsyncReadResult> result;
+    };
+    std::shared_ptr<ScrubRead> fScrubRead;
+    void readScrubFrame(SkSurface* frame, int64_t serial);
 
     std::vector<std::unique_ptr<Target>> fTargets;
     Scene fScene;
@@ -633,6 +644,7 @@ EngineImpl::~EngineImpl() {
     fEffects.forgetHeld();
     while (!fImported.empty()) this->forgetImported(fImported.begin()->first);
     this->syncGpu();
+    fScrubRead.reset();
     this->syncPipelines();
     if (fGraphite) {
         auto cleanup = fGraphite->makeRecorder();
@@ -1261,13 +1273,57 @@ bool EngineImpl::moshFrame(const std::string& uri, int64_t layerId, int step, AH
 
 int EngineImpl::renderScene(Target* target, double timeMs, float scale, float dx, float dy,
                             uint32_t background, int64_t selectedId, int handles, const PreviewOptions& view) {
-    return this->frame(target, 0, false, [&](SkCanvas* canvas) {
+    const bool read = view.scrubSerial > 0 && (!fScrubRead || fScrubRead->ready.load());
+    sk_sp<SkSurface> clean;
+    const int result = this->frame(target, 0, false, [&](SkCanvas* canvas) {
         const LayerEffects fx = this->layerEffects();
         SetFastShutterBlur(!fAccurateBlur);
         RenderPreview(canvas, target->width, target->height, fScene, timeMs, scale, dx, dy, background,
-                      selectedId, handles, view, fCameraView, fEditorCamera, this->pictures(), fx);
+                      selectedId, handles, view, fCameraView, fEditorCamera, this->pictures(), fx, read ? &clean : nullptr);
         SetFastShutterBlur(false);
     });
+    if (result == 0 && clean) this->readScrubFrame(clean.get(), view.scrubSerial);
+    return result;
+}
+
+void EngineImpl::readScrubFrame(SkSurface* frame, int64_t serial) {
+    auto read = std::make_shared<ScrubRead>();
+    read->serial = serial;
+    read->width = frame->width();
+    read->height = frame->height();
+    fScrubRead = read;
+    const auto out = SkImageInfo::Make(read->width, read->height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType,
+                                       SkColorSpace::MakeSRGB());
+    const auto rect = SkIRect::MakeWH(read->width, read->height);
+    const auto complete = [](void* context, std::unique_ptr<const SkImage::AsyncReadResult> result) {
+        std::unique_ptr<std::shared_ptr<ScrubRead>> holder(static_cast<std::shared_ptr<ScrubRead>*>(context));
+        (*holder)->result = std::move(result);
+        (*holder)->ready.store(true);
+    };
+    auto* context = new std::shared_ptr<ScrubRead>(read);
+    if (fGraphite) {
+        fGraphite->asyncRescaleAndReadPixels(frame, out, rect, SkImage::RescaleGamma::kSrc, SkImage::RescaleMode::kNearest, complete, context);
+        if (!fGraphite->submit(skgpu::graphite::SyncToCpu::kNo)) this->failGpu(nullptr);
+    } else {
+        frame->asyncRescaleAndReadPixels(out, rect, SkImage::RescaleGamma::kSrc, SkImage::RescaleMode::kNearest, complete, context);
+        if (!fGanesh->submit(GrSyncCpu::kNo)) this->failGpu(nullptr);
+    }
+}
+
+bool EngineImpl::takeScrubFrame(int64_t serial, std::vector<uint8_t>* rgba) {
+    if (fGpuFailed || !fScrubRead) return false;
+    if (fGraphite) fGraphite->checkAsyncWorkCompletion();
+    else fGanesh->checkAsyncWorkCompletion();
+    if (!fScrubRead->ready.load() || fScrubRead->serial != serial) return false;
+    const auto read = std::move(fScrubRead);
+    if (!read->result) return false;
+    const size_t row = (size_t)read->width * 4;
+    rgba->resize(row * read->height);
+    const auto* src = static_cast<const uint8_t*>(read->result->data(0));
+    for (int y = 0; y < read->height; ++y) {
+        memcpy(rgba->data() + y * row, src + y * read->result->rowBytes(0), row);
+    }
+    return true;
 }
 
 int EngineImpl::renderFrame(Target* target, double timeMs, uint32_t background, int64_t presentTimeNs) {

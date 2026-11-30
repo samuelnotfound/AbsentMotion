@@ -10,6 +10,9 @@ import android.util.Log
 import android.view.Surface
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +75,10 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     private val handler = Handler(thread.looper)
     private val dispatcher = handler.asCoroutineDispatcher()
     private val mediaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scrubFramesChannel = Channel<ScrubFrame>(Channel.RENDEZVOUS)
+    internal val scrubFrames = scrubFramesChannel.receiveAsFlow()
+    private var scrubRead: Job? = null
+    private var scrubSerial = 0L
     val fonts = context?.let { FontLibrary(it) }
     private var fontJob: Job? = null
     private var effectLabelsJob: Job? = null
@@ -664,8 +671,12 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     watchPaused = false
                     if (watchedFrames >= 0) { gpuCheck?.trying(native.openGl); closeWatchLater() }
                 }
+                val cacheScene = mediaScene?.takeIf {
+                    exact && v.cacheScrub && !playing && scrubRead?.isActive != true && shownSerial != scrubSerial
+                }
+                val readSerial = if (cacheScene != null) shownSerial else 0L
                 val started = System.nanoTime()
-                if (target != 0L && native.renderScene(target, v.timeMs.toDouble(), v.scale, v.dx, v.dy, background, v.selectedId, v.handles, v) != 0) {
+                if (target != 0L && native.renderScene(target, v.timeMs.toDouble(), v.scale, v.dx, v.dy, background, v.selectedId, v.handles, v, readSerial) != 0) {
                     Log.e("AMEngine", "preview rendering failed")
                 } else {
                     if (watchedFrames >= 0 && ++watchedFrames >= GOOD_FRAMES) {
@@ -676,6 +687,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     renders++
                     if (presentedTo.value !== surface) presentedTo.value = surface
                     renderedView.value = RenderedView(shownSerial, v.timeMs, exact)
+                    if (cacheScene != null && readSerial > 0L) readScrubFrame(native, cacheScene, v, readSerial)
                 }
             }
         } catch (e: Exception) {
@@ -684,6 +696,24 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         if (!closed && (lost || engine?.failed == true)) {
             handler.removeCallbacks(retryRender)
             handler.postDelayed(retryRender, GPU_RETRY_MS)
+        }
+    }
+
+    private fun readScrubFrame(native: NativeEngine, scene: Scene, view: PreviewView, serial: Long) {
+        scrubSerial = serial
+        val resources = mediaRevision.value
+        scrubRead = mediaScope.launch {
+            repeat(10) {
+                delay(8)
+                val pixels = withContext(dispatcher) {
+                    if (closed || engine !== native || capturing) return@withContext null
+                    native.takeScrubFrame(serial)
+                }
+                if (pixels != null) {
+                    scrubFramesChannel.send(ScrubFrame(scene, view, resources, pixels))
+                    return@launch
+                }
+            }
         }
     }
 

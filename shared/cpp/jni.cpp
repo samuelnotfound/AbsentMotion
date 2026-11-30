@@ -231,8 +231,9 @@ JNIEXPORT jint JNICALL JNI_FN(nativeRenderScene)(JNIEnv* env, jclass, jlong engi
                                                  jfloat scale, jfloat dx, jfloat dy, jint background,
                                                  jlong selectedId, jint handles, jboolean pixels, jint pixelDivisor,
                                                  jfloat gridSpacing, jint solo, jlongArray soloIds,
-                                                 jfloatArray guides, jfloat refPx) {
+                                                 jfloatArray guides, jfloat refPx, jlong scrubSerial) {
     am::PreviewOptions view;
+    view.scrubSerial = scrubSerial;
     view.pixels = pixels;
     view.pixelDivisor = pixelDivisor;
     view.refPx = refPx;
@@ -248,6 +249,14 @@ JNIEXPORT jint JNICALL JNI_FN(nativeRenderScene)(JNIEnv* env, jclass, jlong engi
     for (size_t i = 0; i + 2 < g.size(); i += 3) view.guides.push_back({g[i] != 0, g[i + 1], g[i + 2] != 0});
     return engineOf(engine)->renderScene(targetOf(target), timeMs, scale, dx, dy, (uint32_t)background,
                                          selectedId, handles, view);
+}
+
+JNIEXPORT jbyteArray JNICALL JNI_FN(nativeTakeScrubFrame)(JNIEnv* env, jclass, jlong engine, jlong serial) {
+    std::vector<uint8_t> rgba;
+    if (!engineOf(engine)->takeScrubFrame(serial, &rgba)) return nullptr;
+    jbyteArray out = env->NewByteArray((jsize)rgba.size());
+    if (out) env->SetByteArrayRegion(out, 0, (jsize)rgba.size(), reinterpret_cast<const jbyte*>(rgba.data()));
+    return out;
 }
 
 JNIEXPORT void JNICALL JNI_FN(nativeSetCameraView)(JNIEnv*, jclass, jlong engine, jboolean on) {

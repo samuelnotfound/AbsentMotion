@@ -229,7 +229,8 @@ static void DrawSnapGuides(SkCanvas* canvas, const SkISize& size, const std::vec
 
 void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, double timeMs,
     float scale, float dx, float dy, uint32_t background, int64_t selectedId, int handles,
-    const PreviewOptions& view, bool camera, EditorCamera editor, const MediaPictures& pictures, const LayerEffects& effects) {
+    const PreviewOptions& view, bool camera, EditorCamera editor, const MediaPictures& pictures, const LayerEffects& effects,
+    sk_sp<SkSurface>* cleanFrame) {
     SetCameraView(camera);
     SetEditorCamera(editor);
     Scene soloed;
@@ -285,11 +286,14 @@ void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, 
             buffer = canvas->makeSurface(canvas->imageInfo().makeWH(bufferW, bufferH));
         }
         if (!pixelArt && !world && !editor && view.solo == 0 && scene.width > 0 && scene.height > 0) {
-            auto output = canvas->makeSurface(canvas->imageInfo().makeWH(scene.width, scene.height));
+            const int outputWidth = std::max(1, scene.width / divisor);
+            const int outputHeight = std::max(1, scene.height / divisor);
+            auto output = canvas->makeSurface(canvas->imageInfo().makeWH(outputWidth, outputHeight));
             if (output) {
-                DrawOutputFrame(output->getCanvas(), scene.width, scene.height, scene, timeMs, SK_ColorTRANSPARENT, pictures, &fx);
+                DrawOutputFrame(output->getCanvas(), outputWidth, outputHeight, scene, timeMs, SK_ColorTRANSPARENT, pictures, &fx);
                 canvas->drawImageRect(output->makeImageSnapshot(), SkRect::MakeXYWH(dx, dy, scene.width * scale, scene.height * scale),
                                       SkSamplingOptions(SkFilterMode::kLinear));
+                if (cleanFrame) *cleanFrame = std::move(output);
             }
         } else if (buffer) {
             const float kx = (float)bufferW / width, ky = (float)bufferH / height;

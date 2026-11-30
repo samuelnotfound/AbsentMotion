@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import app.absentmotion.R
 import app.absentmotion.Tier
 import app.absentmotion.engine.EngineThread
+import app.absentmotion.engine.ScrubFrame
 import app.absentmotion.export.Smoothing
 import app.absentmotion.model.Scene
 import java.io.ByteArrayOutputStream
@@ -276,6 +277,16 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
         }
     }
 
+    internal fun retain(frame: Int, bitmap: Bitmap): Boolean = synchronized(this) {
+        if (closed || frame in decoded) return false
+        victim()
+        if (decoded.size >= POOL) return false
+        val image = bitmap.asImageBitmap()
+        decoded[frame] = Decoded(bitmap, image)
+        if (wanted == frame) show(frame, image, epoch.get())
+        true
+    }
+
     private fun show(frame: Int, image: ImageBitmap, version: Long) {
         synchronized(this) {
             if (closed || epoch.get() != version) return
@@ -337,8 +348,10 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
         if (decoded.size < POOL) return null
         val target = wanted
         val end = target + ahead * AHEAD
-        val window = if (bothDirections) (target - 1)..(target + 1) else minOf(target, end)..maxOf(target, end)
-        val frame = decoded.keys.filter { it !in recent && it !in window }.maxByOrNull { abs(it - target) } ?: return null
+        fun upcoming(frame: Int): Boolean =
+            if (bothDirections) frame == target || frame == target - ahead || frame == target + ahead
+            else frame in minOf(target, end)..maxOf(target, end)
+        val frame = decoded.keys.filter { it !in recent && !upcoming(it) }.maxByOrNull { abs(it - target) } ?: return null
         val removed = decoded.remove(frame) ?: return null
         if (store.raw) releaseFrameImage(removed.image)
         return removed.bitmap
@@ -446,22 +459,15 @@ object PreviewCache {
         return FrameStore(first, memory + (if (spill != null) disk else 0L), spill = spill, memoryBudget = memory)
     }
 
-    suspend fun prepareAround(state: EditorState, context: Context, next: CacheKey, at: Int, cell: Float) {
-        fun wanted() = state.settings.backgroundPreview && !state.playing && !state.timelineScrubbing && !state.exportOpen &&
-            !paused && phase != Phase.Rendering && state.previewChange == null && state.editorCamera == null &&
-            state.frame == at && next.matchesFrames(keyOf(state)) && next.scene.workArea == state.scene.workArea &&
-            checkerCell == cell
-        if (!wanted() || !next.camera && next.scene.layers.any { it.kind == "camera" } || at !in 0..next.scene.lastFrame) return
-        val width = (next.scene.width / next.divisor).coerceAtLeast(1)
-        val height = (next.scene.height / next.divisor).coerceAtLeast(1)
-        val needed = width.toLong() * height * 12
-        if (width <= 0 || height <= 0 || !heapRoom(needed)) return
+    private suspend fun ensureStore(
+        context: Context, next: CacheKey, at: Int, cell: Float, width: Int, height: Int, wanted: () -> Boolean,
+    ): FrameStore? {
         val size = width to height
         val before = key
         if (before != null && before.copy(scene = next.scene) == next && storeSize == size && preparedCell == cell) {
             if (!before.matchesFrames(next)) {
                 val dirty = withContext(Dispatchers.Default) { previewDirtyRanges(before.scene, next.scene) }
-                if (!wanted() || key !== before) return
+                if (!wanted() || key !== before) return null
                 store?.removeWhere { frame -> frame > next.scene.lastFrame || dirty.any { frame in it } }
                 player?.drop()
                 revise(force = true)
@@ -472,7 +478,7 @@ object PreviewCache {
             val built = openStore(context, at, width, height)
             if (!wanted() || mine != generation) {
                 built.close()
-                return
+                return null
             }
             store = built
             storeSize = size
@@ -481,7 +487,74 @@ object PreviewCache {
         }
         key = next
         phase = Phase.Ready
-        val target = store ?: return
+        return store
+    }
+
+    private fun canCacheScrub(state: EditorState) =
+        state.settings.backgroundPreview && !state.playing && !state.exportOpen && !paused && phase != Phase.Rendering &&
+            state.previewChange == null && state.editorCamera == null && state.drawing == null &&
+            state.soloMode == 0 && !state.pixelMode && state.scene.layers.isNotEmpty()
+
+    internal fun wantsScrubFrame(state: EditorState, frame: Int): Boolean {
+        if (!state.timelineScrubbing || !canCacheScrub(state)) return false
+        val next = keyOf(state)
+        if (!next.camera && next.scene.layers.any { it.kind == "camera" }) return false
+        val width = (next.scene.width / next.divisor).coerceAtLeast(1)
+        val height = (next.scene.height / next.divisor).coerceAtLeast(1)
+        return !(key?.matchesFrames(next) == true && covers(frame)) && heapRoom(width.toLong() * height * 12)
+    }
+
+    internal suspend fun rememberScrubbedFrame(state: EditorState, context: Context, captured: ScrubFrame) {
+        val next = keyOf(state)
+        val rendered = next.copy(scene = captured.scene, resources = captured.resources, divisor = captured.view.divisor,
+            accurateBlur = captured.view.accurateBlur, camera = captured.view.camera)
+        val frame = next.scene.frameAt(captured.view.timeMs)
+        val cell = checkerCell
+        fun wanted() = canCacheScrub(state) && next.matchesFrames(rendered) &&
+            next.matchesFrames(keyOf(state)) && checkerCell == cell && frame in 0..next.scene.lastFrame
+        if (!wanted()) return
+        val width = (next.scene.width / next.divisor).coerceAtLeast(1)
+        val height = (next.scene.height / next.divisor).coerceAtLeast(1)
+        if (captured.pixels.size.toLong() != width.toLong() * height * 4 || !heapRoom(width.toLong() * height * 12)) return
+        val target = ensureStore(context, next, frame, cell, width, height, ::wanted) ?: return
+        if (frame in target) return
+        val encoder = try { Encoder(width, height) } catch (_: OutOfMemoryError) { return }
+        var held = false
+        try {
+            val bytes = withContext(Dispatchers.Default) { encoder.encode(captured.pixels, cell) } ?: return
+            if (target !== store || !wanted()) return
+            val at = state.frame
+            val stored = withContext(Dispatchers.IO) {
+                synchronized(target) {
+                    if (target !== store || !wanted()) return@synchronized false
+                    while (!target.put(frame, bytes)) {
+                        if (!target.evictFarther(at, frame)) return@synchronized false
+                    }
+                    true
+                }
+            }
+            if (stored && target === store && wanted()) {
+                held = player?.retain(frame, encoder.bitmap) == true
+                revise()
+            }
+        } catch (_: OutOfMemoryError) {
+            Log.w(TAG, "Not enough memory to retain a scrub frame")
+        } finally {
+            if (!held) encoder.bitmap.recycle()
+        }
+    }
+
+    suspend fun prepareAround(state: EditorState, context: Context, next: CacheKey, at: Int, cell: Float) {
+        fun wanted() = state.settings.backgroundPreview && !state.playing && !state.timelineScrubbing && !state.exportOpen &&
+            !paused && phase != Phase.Rendering && state.previewChange == null && state.editorCamera == null &&
+            state.frame == at && next.matchesFrames(keyOf(state)) && next.scene.workArea == state.scene.workArea &&
+            checkerCell == cell
+        if (!wanted() || !next.camera && next.scene.layers.any { it.kind == "camera" } || at !in 0..next.scene.lastFrame) return
+        val width = (next.scene.width / next.divisor).coerceAtLeast(1)
+        val height = (next.scene.height / next.divisor).coerceAtLeast(1)
+        val needed = width.toLong() * height * 12
+        if (width <= 0 || height <= 0 || !heapRoom(needed)) return
+        val target = ensureStore(context, next, at, cell, width, height, ::wanted) ?: return
         fun accept() = target === store && wanted()
         val order = previewWorkAreaOrder(next.scene.workArea, at)
         val encoder = try { Encoder(width, height) } catch (_: OutOfMemoryError) { return }

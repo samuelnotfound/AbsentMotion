@@ -26,6 +26,7 @@ struct PreviewOptions {
     std::vector<int64_t> ids;
     std::vector<SnapGuide> guides;
     float refPx = 0;
+    int64_t scrubSerial = 0;
 };
 
 struct Target;
@@ -98,6 +99,7 @@ public:
     virtual int renderScene(Target* target, double timeMs, float scale, float dx, float dy,
                             uint32_t background, int64_t selectedId, int handles, const PreviewOptions& view) = 0;
 
+    virtual bool takeScrubFrame(int64_t serial, std::vector<uint8_t>* rgba) = 0;
     virtual void setCameraView(bool on) = 0;
     virtual void setEditorCamera(const EditorCamera& camera) = 0;
 

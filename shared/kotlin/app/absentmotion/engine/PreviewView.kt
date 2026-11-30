@@ -1,5 +1,7 @@
 package app.absentmotion.engine
 
+import app.absentmotion.model.Scene
+
 data class RenderedView(val serial: Long, val timeMs: Int, val exact: Boolean = true)
 
 data class SnapGuide(val vertical: Boolean, val at: Float, val wide: Boolean)
@@ -11,5 +13,8 @@ data class PreviewView(
     val pixels: Boolean = false, val divisor: Int = 1, val gridSpacing: Float = 0f, val solo: Int = 0,
     val soloIds: List<Long> = emptyList(), val camera: Boolean = true, val guides: List<SnapGuide> = emptyList(),
     val refPx: Float = 0f, val accurateBlur: Boolean = false, val editorCamera: EditorCamera? = null, val scrubbing: Boolean = false, val frameAccurate: Boolean = false,
+    val cacheScrub: Boolean = false,
 )
+
+internal data class ScrubFrame(val scene: Scene, val view: PreviewView, val resources: Long, val pixels: ByteArray)
 

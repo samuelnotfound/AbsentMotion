@@ -171,7 +171,11 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
             Triple(frame, state.playing to state.timelineScrubbing, PreviewCache.revision)
         }.collect { (frame, motion) ->
             val (playing, scrubbing) = motion
-            val direction = if (playing) 1 else if (scrubbing) frame.compareTo(previous).takeIf { it != 0 } ?: 1 else 0
+            val direction = when {
+                playing -> 1
+                scrubbing -> (frame - previous).coerceIn(-4, 4).takeIf { it != 0 } ?: 1
+                else -> 0
+            }
             previous = frame
             player.want(frame, direction, around = scrubbing && !playing)
         }
