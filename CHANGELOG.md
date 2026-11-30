@@ -42,7 +42,7 @@ Versions before 2.0.0 were never published or numbered. The entry for 1.0.0 stan
 
 ### Fixed
 
-- **Preview rendering**. The project view uses the output renderer. The live preview keeps updating while cached frames decode. Scrubbing prioritizes the latest frame and can use cached images with a layer selected. The preview and its cache use the selected resolution and blur quality. Scrubbing decodes neighbors on both sides, and a video sample must match its requested time before the renderer marks the frame ready.
+- **Preview rendering**. The project view uses the output renderer. The live preview keeps updating while cached frames decode. Scrubbing prioritizes the latest frame and can use cached images with a layer selected. The preview and its cache use the selected resolution and blur quality. Scrubbing decodes neighbors on both sides, and a video sample must match its requested time before the renderer marks the frame ready. During playback, a cached frame stays on screen while the next cached frame decodes.
 - **Spatial layers**. Depth scale participates in pivot projection and motion. Scatter and other spatial geometry can participate in piece depth ordering without a separate project setting.
 - **Group attachments**. Child layers can attach to siblings in the same group.
 

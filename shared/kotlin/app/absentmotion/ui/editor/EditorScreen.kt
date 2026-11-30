@@ -366,9 +366,10 @@ private fun Playback(state: EditorState) {
 }
 
 private fun EditorState.previewFrameDrawn(exactMode: Boolean): Boolean {
-    val cached = PreviewCache.player?.shown
-    if (cached != null && cached.frame == frame && cached.at == drawnCacheFrameAt &&
-        PreviewCache.covers(frame) && cacheMatches(this, engine.mediaRevision.value)) return true
+    if (PreviewCache.covers(frame) && cacheMatches(this, engine.mediaRevision.value)) {
+        val cached = PreviewCache.player?.shown
+        return cached != null && cached.frame == frame && cached.at == drawnCacheFrameAt
+    }
     val view = previewView ?: return false
     val rendered = engine.rendered.value
     return (!exactMode || view.frameAccurate) && view.timeMs == timeMs &&

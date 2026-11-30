@@ -180,27 +180,27 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
             player.want(frame, direction, around = scrubbing && !playing)
         }
     }
-    val rendered by state.engine.rendered.collectAsState()
-    val frame = state.frame
-    val timeMs = state.timeMs
-    val playing = state.playing
-    val shownFrame = player.shown?.frame ?: return
-    val covered = PreviewCache.covers(frame)
-    if (!live.draws(playing, frame, timeMs, covered && shownFrame == frame, rendered, shownFrame)) return
+    val rendered = state.engine.rendered.collectAsState()
     val background = Am.PreviewBg
+    fun visible(shownFrame: Int): Boolean {
+        val frame = state.frame
+        val ready = shownFrame == frame && PreviewCache.covers(frame)
+        return live.draws(state.playing, frame, state.timeMs, ready, rendered.value, shownFrame)
+    }
     Canvas(Modifier.fillMaxSize()) {
         val shown = player.shown ?: return@Canvas
-        if (!live.draws(playing, frame, timeMs, covered && shown.frame == frame, rendered, shown.frame)) return@Canvas
+        if (!visible(shown.frame)) return@Canvas
         drawRect(background)
         drawImage(
             shown.image, dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
             dstSize = IntSize(width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1)), filterQuality = FilterQuality.Low,
         )
-        if (playing && shown.frame == frame) state.drawnCacheFrameAt = shown.at
+        if (state.playing && shown.frame == state.frame) state.drawnCacheFrameAt = shown.at
     }
-    if (playing || state.timelineScrubbing) {
+    val shownFrame = player.shown?.frame ?: return
+    if (state.playing || state.timelineScrubbing) {
         CachedSelection(state, shownFrame, left, top, width, height) {
-            player.shown?.frame == shownFrame && live.draws(playing, frame, timeMs, covered && shownFrame == frame, rendered, shownFrame)
+            player.shown?.frame == shownFrame && visible(shownFrame)
         }
     }
 }

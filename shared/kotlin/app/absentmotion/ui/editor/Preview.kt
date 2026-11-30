@@ -227,9 +227,15 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     }
     LaunchedEffect(baseView, scene.node, state.previewChange) {
         if (baseView != null) {
-            snapshotFlow { Triple(state.timeMs, state.frame, cachedMoving.value) }.collect { (timeMs, frame, cached) ->
-                if (cached) live.onCached(frame)
-                else {
+            snapshotFlow {
+                val frame = state.frame
+                val ready = cachedMoving.value
+                val waitingForCache = state.playing && usable.value && PreviewCache.covers(frame)
+                Triple(state.timeMs, frame, ready to waitingForCache)
+            }.collect { (timeMs, frame, cache) ->
+                val (ready, waitingForCache) = cache
+                if (ready) live.onCached(frame)
+                else if (!waitingForCache) {
                     val view = baseView.copy(timeMs = timeMs, cacheDisplay = PreviewCache.wantsDisplayedFrame(state, frame))
                     state.previewView = view
                     state.previewViewSerial = state.engine.setView(view)

@@ -355,13 +355,13 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     private val work = Runnable { decodeWanted() }
 
     fun want(frame: Int, direction: Int, around: Boolean) {
-        if (closed) return
-        val version = epoch.get()
-        wanted = frame
-        ahead = direction
-        bothDirections = around
-        val ready = synchronized(this) { decoded[frame] }
-        if (ready != null) show(frame, ready.image, version)
+        val ready = synchronized(this) {
+            if (closed) return
+            wanted = frame
+            ahead = direction
+            bothDirections = around
+            decoded[frame]?.also { show(frame, it.image, epoch.get()) }
+        }
         if (ready == null || direction != 0) {
             handler.removeCallbacks(work)
             handler.post(work)
@@ -380,7 +380,9 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
 
     private fun show(frame: Int, image: ImageBitmap, version: Long) {
         synchronized(this) {
-            if (closed || epoch.get() != version) return
+            if (closed || wanted != frame || epoch.get() != version) return
+            val previous = shown
+            if (previous?.frame == frame && previous.image === image) return
             if (recent.lastOrNull() != frame) { recent.addLast(frame); shows++ }
             while (recent.size > 2) recent.removeFirst()
             shown = Shown(frame, image, System.nanoTime())
@@ -456,9 +458,12 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     }
 
     internal fun drop() {
-        epoch.incrementAndGet()
-        synchronized(this) { decoded.clear(); recent.clear() }
-        shown = null
+        synchronized(this) {
+            epoch.incrementAndGet()
+            decoded.clear()
+            recent.clear()
+            shown = null
+        }
     }
 
     internal fun close() {

@@ -16,6 +16,15 @@ class LiveHandoffTest {
         assertTrue(live.draws(true, 2, 66, true, stale, 2))
     }
 
+    @Test fun keepsTheLastCachedImageAcrossPlaybackLoopWhileTheFirstFrameDecodes() {
+        val live = LiveHandoff()
+        val surface = RenderedView(7L, 0)
+        live.onLive(7L)
+        live.onCached(59)
+        assertTrue(live.draws(true, 0, 0, false, surface, 59))
+        assertTrue(live.draws(true, 0, 0, true, surface, 0))
+    }
+
     @Test fun holdsLastCachedFrameUntilLiveSurfaceRendersNewFrame() {
         val live = LiveHandoff()
         val stale = RenderedView(10L, 0)
