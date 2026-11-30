@@ -51,7 +51,7 @@ internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, 
             stringResource(if (active) R.string.play_pause else R.string.play_play), Modifier.fillMaxSize(),
             onLongClick = { open = true }, tint = Color.White,
         ) { state.togglePlayback() }
-        if (settings.countIn != 0 || settings.playbackSpeed != 4) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(6.dp).background(Am.Accent, CircleShape))
+        if (settings.countIn != 0 || settings.playbackSpeed != 4 || settings.playEveryFrame) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(6.dp).background(Am.Accent, CircleShape))
         val colors = MenuDefaults.itemColors(textColor = Am.OnDark)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Am.Field) {
             DropdownMenuItem(text = { Text(stringResource(R.string.play_count_in), color = Am.OnDarkDim, fontSize = 12.sp) }, onClick = {}, enabled = false)
@@ -62,6 +62,11 @@ internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, 
             listOf(1 to R.string.play_speed_quarter, 2 to R.string.play_speed_half, 4 to R.string.play_speed_normal).forEach { (value, label) ->
                 DropdownMenuItem(text = { Text(stringResource(label)) }, trailingIcon = { if (settings.playbackSpeed == value) Text("✓", color = Am.Accent) }, colors = colors, onClick = { settings.playbackSpeed = value; open = false })
             }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.play_every_frame)) },
+                trailingIcon = { if (settings.playEveryFrame) Text("✓", color = Am.Accent) },
+                colors = colors, onClick = { settings.playEveryFrame = !settings.playEveryFrame; open = false },
+            )
             if (!desktop) DropdownMenuItem(text = { Text(stringResource(R.string.desk_loop)) }, trailingIcon = { if (settings.loopingPlay) Text("✓", color = Am.Accent) }, colors = colors, onClick = { settings.loopingPlay = !settings.loopingPlay; open = false })
             if (desktop && app.absentmotion.ui.adaptive.deskLayout) ShortcutItems(app.absentmotion.desk.Shortcut.PlayPause, divider = true) { open = false }
         }

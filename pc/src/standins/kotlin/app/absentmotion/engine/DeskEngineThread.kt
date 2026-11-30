@@ -448,9 +448,11 @@ class EngineThread(private val background: Int, private val context: Context? = 
                 nextTarget = (nextTarget + 1) % targets.size
                 shownTarget = target
                 val shown = target.asComposeImageBitmap()
-                javax.swing.SwingUtilities.invokeLater { frame = shown }
+                javax.swing.SwingUtilities.invokeLater {
+                    frame = shown
+                    renderedView.value = RenderedView(serial, v.timeMs)
+                }
                 renders++
-                renderedView.value = RenderedView(serial, v.timeMs)
             }
         } catch (e: Exception) {
             if (!closed) android.util.Log.e("AMEngine", "preview rendering failed", e)

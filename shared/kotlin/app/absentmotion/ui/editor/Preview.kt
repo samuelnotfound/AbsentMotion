@@ -188,6 +188,7 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
         pixels = state.pixelMode, divisor = divisor, gridSpacing = if (state.gridMode) state.gridSpacing.toFloat() else 0f,
         solo = state.soloMode, soloIds = selection, camera = state.cameraMode, guides = state.snapGuides, refPx = refPx * quality,
         accurateBlur = state.settings.fullMotionBlur, editorCamera = editorCamera, scrubbing = state.timelineScrubbing,
+        frameAccurate = state.frameAccuratePlayback,
     ) else null
     val cacheMatch by remember(state, mediaRevision) { derivedStateOf { cacheMatches(state, mediaRevision) } }
     val cacheUsable = cacheMatch && PreviewCache.player != null
@@ -222,7 +223,13 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     LaunchedEffect(baseView, scene.node, state.previewChange) {
         if (baseView != null) {
             snapshotFlow { Triple(state.timeMs, state.frame, cachedPlaying.value) }.collect { (timeMs, frame, cached) ->
-                if (cached) live.onCached(frame) else live.onLive(state.engine.setView(baseView.copy(timeMs = timeMs).also { state.previewView = it }))
+                if (cached) live.onCached(frame)
+                else {
+                    val view = baseView.copy(timeMs = timeMs)
+                    state.previewView = view
+                    state.previewViewSerial = state.engine.setView(view)
+                    live.onLive(state.previewViewSerial)
+                }
             }
         }
     }

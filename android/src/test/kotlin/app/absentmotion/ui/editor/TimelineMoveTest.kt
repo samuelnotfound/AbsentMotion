@@ -10,6 +10,7 @@ import app.absentmotion.model.XmlNode
 import app.absentmotion.model.curve
 import app.absentmotion.model.withSpeedCurve
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,6 +47,17 @@ class TimelineMoveTest {
             assertEquals(timeline.frameX(frame), timeline.keyX(frame), 0f)
         }
         assertEquals(timeline.frameX(480), timeline.patternStart(399f, 10), 0f)
+    }
+
+    @Test fun orderedPlaybackWaitsForTheFrameAndRestartsItsPaceAfterAStall() {
+        val pacing = FramePlaybackPacing(fps = 25, speed = 4)
+        pacing.reset(0L)
+        assertFalse(pacing.advance(39_000_000L, drawn = true))
+        assertFalse(pacing.advance(40_000_000L, drawn = false))
+        assertFalse(pacing.advance(169_000_000L, drawn = false))
+        assertTrue(pacing.advance(170_000_000L, drawn = true))
+        assertFalse(pacing.advance(209_000_000L, drawn = true))
+        assertTrue(pacing.advance(210_000_000L, drawn = true))
     }
 
     @Test fun thePlaybackFrameChangesAtItsBoundary() {

@@ -67,12 +67,11 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
     @Volatile private var latest: Request? = null
     @Volatile private var paused = false
     @Volatile private var closed = false
-    @Volatile private var leadMs = 0.0
     private val holds = java.util.concurrent.atomic.AtomicInteger()
     private data class Request(
         val scene: Scene, val timeMs: Int, val playing: Boolean,
-        val smoothing: Smoothing = Smoothing(), val fps: Int = 0, val warm: Boolean = false, val scrubbing: Boolean = false,
-    ) { val born = System.nanoTime() }
+        val smoothing: Smoothing = Smoothing(), val fps: Int = 0, val warm: Boolean = false, val scrubbing: Boolean = false, val frameAccurate: Boolean = false,
+    )
 
     init {
         scope.launch {
@@ -90,9 +89,9 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
 
     private var proxiesFor: Any? = null
 
-    fun update(scene: Scene, timeMs: Int, playing: Boolean = false, scrubbing: Boolean = false) {
+    fun update(scene: Scene, timeMs: Int, playing: Boolean = false, scrubbing: Boolean = false, frameAccurate: Boolean = false) {
         if (closed) return
-        val next = Request(scene, timeMs, playing, warm = true, scrubbing = scrubbing)
+        val next = Request(scene, timeMs, playing, warm = true, scrubbing = scrubbing, frameAccurate = frameAccurate)
         if (latest == next) return
         latest = next
         if (!paused) requests.trySend(next)
@@ -133,10 +132,17 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
     }
 
     fun previewReady(scene: Scene, timeMs: Int, playing: Boolean): Boolean =
-        scene.videoSamples(timeMs, playing, warm = false).all { installed[it.layer.id]?.matches(scene, timeMs, playing) == true }
+        previewAvailability(scene, timeMs, playing) == PreviewAvailability.Exact
 
-    fun previewShown(scene: Scene, timeMs: Int, playing: Boolean): Boolean =
-        scene.videoSamples(timeMs, playing, warm = false).all { installed[it.layer.id]?.uri == it.layer.mediaFill?.uri }
+    internal fun previewAvailability(scene: Scene, timeMs: Int, playing: Boolean): PreviewAvailability {
+        var exact = true
+        for (sample in scene.videoSamples(timeMs, playing, warm = false)) {
+            val stamp = installed[sample.layer.id] ?: return PreviewAvailability.Unavailable
+            if (stamp.uri != sample.layer.mediaFill?.uri) return PreviewAvailability.Unavailable
+            exact = exact && stamp.matches(scene, timeMs)
+        }
+        return if (exact) PreviewAvailability.Exact else PreviewAvailability.Approximate
+    }
 
     fun refresh() { latest?.let { requests.trySend(it) } }
 
@@ -204,7 +210,6 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
     }
 
     private companion object {
-        const val MAX_LEAD_MS = 100.0
         const val RETRY_NS = 1_000_000_000L
         const val MAX_RETRIES = 3
         const val SHARP_AFTER_MS = 200L
@@ -286,8 +291,12 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         }
 
         private suspend fun decode(request: Request, sample: VideoSample, exact: Boolean, full: Boolean = false) = decoderLock.withLock {
-            val source = show(request, sample, exact, full) ?: return@withLock
+            val (source, exactSource) = show(request, sample, exact, full) ?: return@withLock
             trail(source, request, sample, exact)
+            if (!exact && !obsolete(request, false)) {
+                installed[id] = PreviewVideoStamp(request.scene, request.timeMs, exactSource, uri)
+                engine.videoFrameReady()
+            }
         }
 
         private fun obsolete(request: Request, exact: Boolean): Boolean = !exact && latest.let { now ->
@@ -304,21 +313,18 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                 return
             }
             trailing = true
-            val ahead = if (request.playing) (leadMs * (sample.track.timeAt(request.timeMs.toDouble(), false)?.rate ?: 1.0)).toInt() else 0
             fun stamp(ms: Int) = source.wantedPts(layer.videoTimeUs(ms, sample.scene))
             val shown = publishedPts ?: stamp(sample.timeMs.toInt())
-            val missing = engine.videoTrail(uri, id, shown, LongArray(times.size) { stamp(times[it] + ahead) }, layer.feedbackStep(sample.timeMs, sample.scene), exact)
-            if (missing.isEmpty() || (!exact && request.playing)) return
-            var added = false
+            val missing = engine.videoTrail(uri, id, shown, LongArray(times.size) { stamp(times[it]) }, layer.feedbackStep(sample.timeMs, sample.scene), exact)
+            if (missing.isEmpty() || (!exact && request.playing && !request.frameAccurate)) return
             for (pts in missing.sorted()) {
                 if (obsolete(request, exact)) return
                 val image = source.frame(pts, true) { obsolete(request, exact) } ?: continue
-                if (image.hardwareBuffer!!.use { engine.videoTrailFrame(uri, it, id, pts, exact, source.colorStandard, source.colorRange, image.cropRect) { !obsolete(request, exact) } }) added = true
+                image.hardwareBuffer!!.use { engine.videoTrailFrame(uri, it, id, pts, exact, source.colorStandard, source.colorRange, image.cropRect) { !obsolete(request, exact) } }
             }
-            if (added && !exact && !obsolete(request, exact)) engine.videoFrameReady()
         }
 
-        private suspend fun show(request: Request, sample: VideoSample, exact: Boolean, full: Boolean = false): VideoDecoder? {
+        private suspend fun show(request: Request, sample: VideoSample, exact: Boolean, full: Boolean = false): Pair<VideoDecoder, Boolean>? {
             val layer = sample.layer
             if (stopped) {
                 exportCheck(!exact) { txt(R.string.media_error_video_unavailable, uri) }
@@ -337,25 +343,18 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             if (request.playing) { sharp?.close(); sharp = null }
             if (!full && this.source != wanted) { decoder?.close(); decoder = null; publishedPts = null; publishedMix = null; publishedMosh = null; publishedSharp = false }
             val source = if (full) sharp ?: VideoDecoder(context, uri).also { sharp = it } else decoder ?: open(wanted).also { decoder = it }
-            fun ready() {
-                if (exact) return
-                installed[id] = PreviewVideoStamp(request.scene, request.timeMs, request.playing, uri)
-                if (!obsolete()) engine.videoFrameReady()
-            }
             val plan = layer.moshPlan(sample.timeMs, sample.scene)
             if (full && plan != null) return null
             if (plan != null && moshed(source, sample, plan, exact, ::abandoned)) {
                 if (publishedMosh == null) return null
-                ready()
-                return source
+                return source to true
             }
-            if (exact && request.smoothing.active && mixed(source, request, sample)) return source
-            val ahead = if (request.playing) leadMs * (sample.track.timeAt(request.timeMs.toDouble(), false)?.rate ?: 1.0) else 0.0
-            val time = layer.videoTimeUs((sample.timeMs + ahead).toInt(), sample.scene)
+            if (exact && request.smoothing.active && mixed(source, request, sample)) return source to true
+            val time = layer.videoTimeUs(sample.timeMs.toInt(), sample.scene)
             val pts = source.wantedPts(time)
-            if (publishedPts == pts && (publishedSharp || !full)) { ready(); return source }
-            val seeks = source.seeks
-            val image = source.frame(time, exact || !request.playing, ::obsolete) ?: (if (exact) source.frame(time, true, ::obsolete) else null) ?: run {
+            if (publishedPts == pts && (publishedSharp || !full)) return source to true
+            val requireExact = exact || request.frameAccurate || (!request.playing && !request.scrubbing)
+            val image = source.frame(time, requireExact, ::obsolete) ?: (if (exact) source.frame(time, true, ::obsolete) else null) ?: run {
                 if (full) return null
                 if (!exact && !obsolete()) {
                     retryAt = System.nanoTime() + RETRY_NS
@@ -368,21 +367,26 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                 return null
             }
             if (obsolete()) return null
+            val actualPts = image.timestamp / 1000L
+            val exactSource = videoTimestampMatches(actualPts, pts)
             return image.hardwareBuffer!!.use { buffer ->
-                val accepted = engine.setVideoPicture(uri, buffer, id, exact, source.colorStandard, source.colorRange, image.cropRect) { !obsolete() }
+                val accepted = engine.setVideoPicture(uri, buffer, id, exact, source.colorStandard, source.colorRange, image.cropRect) {
+                    if (obsolete()) false else {
+                        if (!exact) installed.computeIfPresent(id) { _, previous -> previous.copy(exactSource = false) }
+                        true
+                    }
+                }
                 if (exact) exportCheck(accepted) { txt(R.string.media_error_import_frame, source.timestamps.frameNumber(pts), uri) }
                 if (accepted) {
-                    publishedPts = pts
+                    publishedPts = if (exactSource) pts else actualPts
                     publishedSharp = full
                     publishedMix = null
                     publishedMosh = null
                     held.clear()
                     retryAt = 0L
                     failures = 0
-                    ready()
-                    if (!exact && request.playing && source.seeks == seeks) leadMs = (leadMs * 0.8 + (System.nanoTime() - request.born) / 1e6 * 0.2).coerceIn(0.0, MAX_LEAD_MS)
                 }
-                source.takeIf { accepted }
+                if (accepted) source to exactSource else null
             }
         }
 

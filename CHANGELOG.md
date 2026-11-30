@@ -10,6 +10,7 @@ Versions before 2.0.0 were never published or numbered. The entry for 1.0.0 stan
 
 ### Added
 
+- **Play every frame**. Hold Play to enable muted playback that waits for each frame. Playback without audio follows the same pacing.
 - **3D Size**. Use the X, Y, and Z rulers or the canvas handles to adjust scale. Shared scale uses one set of XYZ keys. The chain preserves proportions. Separate Dimensions opens independent axis controls and curves. Corner handles and pinch scale depth proportionally.
 - **Scrub frame cache**. The editor prepares lossless frames around the playhead while idle, prioritizes the playhead when it moves, and keeps unaffected frames after edits. The cache uses disk when memory fills.
 
@@ -41,7 +42,7 @@ Versions before 2.0.0 were never published or numbered. The entry for 1.0.0 stan
 
 ### Fixed
 
-- **Preview rendering**. The project view uses the output renderer. The live preview keeps updating while cached frames decode. Scrubbing prioritizes the latest frame and can use cached images with a layer selected. The preview and its cache use the selected resolution and blur quality.
+- **Preview rendering**. The project view uses the output renderer. The live preview keeps updating while cached frames decode. Scrubbing prioritizes the latest frame and can use cached images with a layer selected. The preview and its cache use the selected resolution and blur quality. Scrubbing decodes neighbors on both sides, and a video sample must match its requested time before the renderer marks the frame ready.
 - **Spatial layers**. Depth scale participates in pivot projection and motion. Scatter and other spatial geometry can participate in piece depth ordering without a separate project setting.
 - **Group attachments**. Child layers can attach to siblings in the same group.
 

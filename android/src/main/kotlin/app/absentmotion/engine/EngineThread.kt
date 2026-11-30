@@ -29,6 +29,7 @@ import app.absentmotion.export.exportCheck
 import app.absentmotion.i18n.AppText
 import app.absentmotion.i18n.txt
 import app.absentmotion.export.Smoothing
+import app.absentmotion.media.PreviewAvailability
 import app.absentmotion.media.VideoLibrary
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -397,7 +398,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             }
             target = engine().attach(surface, forEncoder = false)
             this.surface = surface
-            mediaScene?.let { videos?.update(it, requestedView?.timeMs ?: 0, playing, requestedView?.scrubbing == true) }
+            mediaScene?.let { updatePreviewVideos(it) }
             val own = synchronized(shown) { shown.lastOrNull { it.surface === surface }?.view } ?: return
             if (own !== view) pendingView.set(own to viewSerial.incrementAndGet())
             renderNow()
@@ -445,7 +446,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             val previous = mediaScene
             mediaScene = next
             audio?.setScene(next)
-            videos?.update(next, requestedView?.timeMs ?: 0, playing, requestedView?.scrubbing == true)
+            updatePreviewVideos(next)
             val key = listOf(next.node.imageUris(), next.node.modelUris(), next.media, app.absentmotion.media.ModelDetail.budget.value)
             if (previous == null || key != mediaKey) {
                 mediaKey = key
@@ -494,7 +495,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 
     fun setPlaying(value: Boolean) {
         playing = value
-        mediaScene?.let { videos?.update(it, requestedView?.timeMs ?: 0, value, requestedView?.scrubbing == true) }
+        mediaScene?.let { updatePreviewVideos(it) }
     }
 
     internal suspend fun setVideoPicture(uri: String, buffer: HardwareBuffer, layerId: Long,
@@ -552,10 +553,14 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         engine().setPicture(uri, buffer, layerId, opaque).also { pictureRevision.update { it + 1 }; renderNow() }
     }
 
+    private fun updatePreviewVideos(scene: Scene, view: PreviewView? = requestedView) {
+        videos?.update(scene, view?.timeMs ?: 0, playing, view?.scrubbing == true, view?.frameAccurate == true)
+    }
+
     fun setView(view: PreviewView): Long {
         requestedView = view
         synchronized(shown) { shown.lastOrNull()?.view = view }
-        mediaScene?.let { videos?.update(it, view.timeMs, playing, view.scrubbing) }
+        mediaScene?.let { updatePreviewVideos(it, view) }
         val serial = viewSerial.incrementAndGet()
         pendingView.set(view to serial)
         requestedFlow.value = serial to view
@@ -649,8 +654,10 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         try {
             applyPending()
             val v = view ?: return
-            val exact = mediaScene?.let { videos?.previewReady(it, v.timeMs, playing) } != false
-            if (!exact && mediaScene?.let { videos?.previewShown(it, v.timeMs, playing) } == false) return pauseWatch()
+            val availability = mediaScene?.let { videos?.previewAvailability(it, v.timeMs, playing) } ?: PreviewAvailability.Exact
+            val exact = availability == PreviewAvailability.Exact
+            val canShowApproximate = (playing || v.scrubbing) && !v.frameAccurate
+            if (!exact && (!canShowApproximate || availability == PreviewAvailability.Unavailable)) return pauseWatch()
             if (target != 0L) {
                 val native = engine()
                 if (watchPaused) {
@@ -888,7 +895,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 }
             } finally {
                 if (noPreview) videos?.suspendPreview()
-                else mediaScene?.let { videos?.update(it, requestedView?.timeMs ?: 0, playing) }
+                else mediaScene?.let { updatePreviewVideos(it) }
                 withContext(NonCancellable) { videos?.settle()?.join() }
                 requestRender()
             }

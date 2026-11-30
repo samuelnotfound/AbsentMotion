@@ -108,8 +108,8 @@ class RemainingContracts(unittest.TestCase):
         text = kotlin('media/VideoLibrary.kt')
         self.assertIn('request.scene.videoSamples(', text)
         self.assertIn('val tracks = layerTracks()', text)
-        self.assertIn('sample.timeMs + ahead', text)
-        self.assertIn('sample.scene', text)
+        self.assertIn('layer.videoTimeUs(sample.timeMs.toInt(), sample.scene)', text)
+        self.assertIn('videoTimestampMatches(actualPts, pts)', text)
 
     def test_unused_receive_controls_are_removed_from_both_home_layouts(self):
         for path in ['ui/home/HomeScreen.kt', 'ui/home/WideHome.kt', 'ui/home/HomeIcons.kt']:

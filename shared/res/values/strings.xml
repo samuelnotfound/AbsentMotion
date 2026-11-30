@@ -2911,6 +2911,7 @@
     <string name="play_speed_quarter">0.25x</string>
     <string name="play_speed_half">0.5x</string>
     <string name="play_speed_normal">1x</string>
+    <string name="play_every_frame">Play every frame (muted)</string>
     <string name="record_overwrite">Overwrite while recording</string>
     <string name="history_record_keyframes">Record keyframes</string>
     <string name="dafont_find">Find more fonts on DaFont</string>

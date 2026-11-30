@@ -257,15 +257,17 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     private val recent = ArrayDeque<Int>()
     @Volatile private var wanted = -1
     @Volatile private var ahead = 0
+    @Volatile private var bothDirections = false
     @Volatile private var closed = false
     private val epoch = java.util.concurrent.atomic.AtomicLong()
     private val work = Runnable { decodeWanted() }
 
-    fun want(frame: Int, direction: Int) {
+    fun want(frame: Int, direction: Int, around: Boolean) {
         if (closed) return
         val version = epoch.get()
         wanted = frame
         ahead = direction
+        bothDirections = around
         val ready = synchronized(this) { decoded[frame] }
         if (ready != null) show(frame, ready.image, version)
         if (ready == null || direction != 0) {
@@ -292,7 +294,8 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
         if (direction == 0) return
         for (k in 1..AHEAD) {
             if (wanted != target || closed || epoch.get() != version) return
-            decode(target + direction * k, version)
+            val offset = if (bothDirections && k == 2) -direction else direction * k
+            decode(target + offset, version)
         }
     }
 
@@ -334,7 +337,8 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
         if (decoded.size < POOL) return null
         val target = wanted
         val end = target + ahead * AHEAD
-        val frame = decoded.keys.filter { it !in recent && it !in minOf(target, end)..maxOf(target, end) }.maxByOrNull { abs(it - target) } ?: return null
+        val window = if (bothDirections) (target - 1)..(target + 1) else minOf(target, end)..maxOf(target, end)
+        val frame = decoded.keys.filter { it !in recent && it !in window }.maxByOrNull { abs(it - target) } ?: return null
         val removed = decoded.remove(frame) ?: return null
         if (store.raw) releaseFrameImage(removed.image)
         return removed.bitmap

@@ -46,6 +46,7 @@ import kotlinx.coroutines.withContext
 import app.absentmotion.editor.EditorPanel
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.MultiSelect
+import app.absentmotion.editor.PreviewCache
 import app.absentmotion.editor.stepBack
 import app.absentmotion.editor.ungroupSelected
 import app.absentmotion.ui.editor.panels.FullColorPicker
@@ -284,6 +285,7 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
 
 @Composable
 private fun Playback(state: EditorState) {
+    val context = LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
     androidx.compose.runtime.DisposableEffect(state.playing) {
         view.keepScreenOn = state.playing
@@ -292,7 +294,7 @@ private fun Playback(state: EditorState) {
     LaunchedEffect(state.countInRemaining) {
         if (state.countInRemaining > 0) { kotlinx.coroutines.delay(1000); state.countInStep() }
     }
-    LaunchedEffect(state.playing, state.settings.playbackSpeed) {
+    LaunchedEffect(state.playing, state.settings.playbackSpeed, state.settings.playEveryFrame, state.scene.workArea) {
         if (!state.playing) return@LaunchedEffect
         val workStart = state.scene.workAreaStartFrame
         val workEnd = state.scene.workAreaEndFrame
@@ -304,7 +306,21 @@ private fun Playback(state: EditorState) {
             var startFrame = state.frame
             var startMs = state.scene.frameStart(startFrame)
             val speed = state.settings.playbackSpeed
-            var audible = speed == 4 && audio?.play(startMs.toDouble()) == true
+            val allowAudio = speed == 4 && !state.settings.playEveryFrame
+            if (allowAudio) {
+                val waitStart = withFrameNanos { it }
+                while (!state.previewFrameDrawn(exactMode = false)) {
+                    if (withFrameNanos { it } - waitStart >= 150_000_000L) break
+                }
+            }
+            var audible = allowAudio && audio?.play(startMs.toDouble()) == true
+            if (!audible) {
+                state.frameAccuratePlayback = true
+                if (!state.playFramesInOrder(workStart until workEnd, speed)) {
+                    android.widget.Toast.makeText(context, context.getString(R.string.preview_cache_failed), android.widget.Toast.LENGTH_LONG).show()
+                }
+                return@LaunchedEffect
+            }
             var startNanos = withFrameNanos { it }
             var shown = startFrame
             while (state.playing) {
@@ -342,9 +358,64 @@ private fun Playback(state: EditorState) {
                 audio?.frameShown(shown, state.scene.frameStart(shown))
             }
         } finally {
+            state.frameAccuratePlayback = false
             audio?.stop()
             withContext(NonCancellable) { state.engine.timing().takeUnless { "\"samples\":0," in it || it == "{}" }?.let { Log.i("AMPlay", it) } }
         }
+    }
+}
+
+private fun EditorState.previewFrameDrawn(exactMode: Boolean): Boolean {
+    val cached = PreviewCache.player?.shown
+    if (cached != null && cached.frame == frame && cached.at == drawnCacheFrameAt &&
+        PreviewCache.covers(frame) && cacheMatches(this, engine.mediaRevision.value)) return true
+    val view = previewView ?: return false
+    val rendered = engine.rendered.value
+    return (!exactMode || view.frameAccurate) && view.timeMs == timeMs &&
+        rendered.serial >= previewViewSerial && rendered.timeMs == timeMs && rendered.exact
+}
+
+private suspend fun EditorState.playFramesInOrder(range: IntRange, speed: Int): Boolean {
+    val pacing = FramePlaybackPacing(scene.fps, speed)
+    var current = frame
+    var requestedAt = withFrameNanos { it }
+    pacing.reset(requestedAt)
+    while (playing) {
+        val now = withFrameNanos { it }
+        if (frame != current) {
+            current = frame.coerceIn(range)
+            if (frame != current) frame = current
+            requestedAt = now
+            pacing.reset(now)
+        }
+        val drawn = previewFrameDrawn(exactMode = true)
+        if (!drawn && now - requestedAt >= 12_000_000_000L) {
+            playing = false
+            return false
+        }
+        if (!pacing.advance(now, drawn)) continue
+        if (current < range.last) current++
+        else if (settings.loopingPlay) current = range.first
+        else {
+            playing = false
+            break
+        }
+        frame = current
+        requestedAt = now
+    }
+    return true
+}
+
+internal class FramePlaybackPacing(fps: Int, speed: Int) {
+    private val interval = 4_000_000_000.0 / fps.coerceAtLeast(1) / speed
+    private var next = 0.0
+
+    fun reset(now: Long) { next = now + interval }
+
+    fun advance(now: Long, drawn: Boolean): Boolean {
+        if (!drawn || now < next) return false
+        next = if (now - next >= interval) now + interval else next + interval
+        return true
     }
 }
 

@@ -168,10 +168,12 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
         var previous = state.frame
         snapshotFlow {
             val frame = state.frame
-            Triple(frame, if (state.playing) 1 else if (state.timelineScrubbing) frame.compareTo(previous) else 0, PreviewCache.revision)
-        }.collect { (frame, direction) ->
+            Triple(frame, state.playing to state.timelineScrubbing, PreviewCache.revision)
+        }.collect { (frame, motion) ->
+            val (playing, scrubbing) = motion
+            val direction = if (playing) 1 else if (scrubbing) frame.compareTo(previous).takeIf { it != 0 } ?: 1 else 0
             previous = frame
-            player.want(frame, direction)
+            player.want(frame, direction, around = scrubbing && !playing)
         }
     }
     val rendered by state.engine.rendered.collectAsState()
@@ -190,6 +192,7 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
             shown.image, dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
             dstSize = IntSize(width.roundToInt().coerceAtLeast(1), height.roundToInt().coerceAtLeast(1)), filterQuality = FilterQuality.Low,
         )
+        if (playing && shown.frame == frame) state.drawnCacheFrameAt = shown.at
     }
     if (playing || state.timelineScrubbing) {
         CachedSelection(state, shownFrame, left, top, width, height) {
