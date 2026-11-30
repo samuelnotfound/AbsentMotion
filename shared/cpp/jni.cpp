@@ -253,7 +253,9 @@ JNIEXPORT jint JNICALL JNI_FN(nativeRenderScene)(JNIEnv* env, jclass, jlong engi
 
 JNIEXPORT jbyteArray JNICALL JNI_FN(nativeTakeScrubFrame)(JNIEnv* env, jclass, jlong engine, jlong serial) {
     std::vector<uint8_t> rgba;
-    if (engineOf(engine)->takeScrubFrame(serial, &rgba) == 0) return nullptr;
+    const int state = engineOf(engine)->takeScrubFrame(serial, &rgba);
+    if (state == 0) return nullptr;
+    if (state < 0) return env->NewByteArray(0);
     jbyteArray out = env->NewByteArray((jsize)rgba.size());
     if (out) env->SetByteArrayRegion(out, 0, (jsize)rgba.size(), reinterpret_cast<const jbyte*>(rgba.data()));
     return out;
