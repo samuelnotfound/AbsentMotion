@@ -141,10 +141,19 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
 
     fun frame(timeUs: Long, exact: Boolean, obsolete: () -> Boolean): DecodedFrame? {
         val wanted = wantedPts(timeUs)
-        if (wanted == currentPts) return current
+        fun matches(frame: DecodedFrame?) = frame != null && videoTimestampMatches(frame.timestamp / 1000L, wanted)
+        if (wanted == currentPts) {
+            if (!exact || matches(current)) return current
+            positioned = false
+        }
         soft?.let { return softFrame(it, wanted, exact, obsolete) }
-        val decoder = codec ?: return current
-        return systemOrFfamp({ decoded(decoder, wanted, exact, obsolete) }, ::rescued) { softFrame(it, wanted, exact, obsolete) }
+        val decoder = codec ?: return current?.takeIf { !exact || matches(it) }
+        val image = systemOrFfamp({ decoded(decoder, wanted, exact, obsolete) }, ::rescued) { softFrame(it, wanted, exact, obsolete) }
+        if (exact && image != null && !matches(image)) {
+            positioned = false
+            return null
+        }
+        return image
     }
 
     private fun decoded(decoder: MediaCodec, wanted: Long, exact: Boolean, obsolete: () -> Boolean): DecodedFrame? {
