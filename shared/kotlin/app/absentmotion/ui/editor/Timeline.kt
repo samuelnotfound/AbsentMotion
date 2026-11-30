@@ -2670,7 +2670,7 @@ private fun DrawScope.drawTimeline(view: TimelineView, measurer: TextMeasurer, s
     }
     fun paint(row: Int, layer: Layer) {
         val rowTime = view.timeFor(layer.id, content)
-        drawRow(layer, !state.editingGroupMember && layer.id == state.selectedId, view.shownTop(row, layer.id), rowTime, content, measurer, styles, if (layer.hidden) eyeOff else eye, locks.of(layer), outline, state.scene, pictures[layer.id], view.keyFrames(layer), view.faintKeyFrames(layer), appear, view.limits[layer.id], view.rowHeaderWidth(layer), layer.id == view.hoveredId, view.showsLayerControls(layer), view.scopeOf(layer)?.ref != null, view.inlineKeySelection.keys.filter { it.groups.isEmpty() && it.layerId == layer.id && it.ref == view.scopeOf(layer)?.ref }.map { it.frame }.toSet(), playhead = time.nowFrame, missing = layer.usesMissing(state.missingMedia), usable = state.sourcePick?.let { layer.id in it.usable })
+        drawRow(layer, !state.editingGroupMember && layer.id == state.selectedId, view.shownTop(row, layer.id), rowTime, content, measurer, styles, if (layer.hidden) eyeOff else eye, locks.of(layer), outline, state.scene, pictures[layer.id], view.keyFrames(layer), view.faintKeyFrames(layer), appear, view.limits[layer.id], view.rowHeaderWidth(layer), layer.id == view.hoveredId, view.showsLayerControls(layer), view.scopeOf(layer)?.ref != null, view.inlineKeySelection.keys.filter { it.groups.isEmpty() && it.layerId == layer.id }.map { it.frame }.toSet(), playhead = time.nowFrame, missing = layer.usesMissing(state.missingMedia), usable = state.sourcePick?.let { layer.id in it.usable })
         layer.mediaFill?.takeIf { it.video }?.let { proxies[it.uri] }?.let { done ->
             drawProxyProgress(rowTime.x(layer.startTime.toFloat()), rowTime.x(layer.endTime + 1f), view.shownTop(row, layer.id), done)
         }
@@ -2906,7 +2906,7 @@ private fun DrawScope.drawRow(
     drawLabel(layer.shownName(), measurer, if (missing && right > left) drawMissingBar(outline, left, right, barTop, barBottom, labelLeft) else labelLeft, right, barTop, barBottom, labelStyle, mediaLabel)
     fun DrawScope.keys() {
         clipRect(left = headerWidth) {
-            drawKeyframes(faintFrames, time, left, right, centre, outline, false, emptySet(), playhead)
+            drawKeyframes(faintFrames, time, left, right, centre, outline, false, selectedKeys, playhead)
             drawKeyframes(keyFrames, time, left, right, centre, outline, activeKeys, selectedKeys, playhead)
         }
     }

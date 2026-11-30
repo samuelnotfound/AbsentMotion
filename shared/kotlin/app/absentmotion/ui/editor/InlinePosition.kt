@@ -209,11 +209,11 @@ internal fun DrawScope.drawTimelineKeyAt(diamond: Path, x: Float, y: Float, acti
     diamond.lineTo(x, y + halfHeight)
     diamond.lineTo(x - halfWidth, y)
     diamond.close()
-    if (active) {
-        val border = if (selected) Am.Cool else if (current) Am.Accent else TimelinePanelColor
-        drawPath(diamond, border, style = Stroke((if (selected || current) 3.5.dp else 2.dp).toPx(), join = StrokeJoin.Round))
+    if (active || selected) {
+        val accented = selected || current
+        val border = if (accented) Am.Accent else TimelinePanelColor
+        drawPath(diamond, border, style = Stroke((if (accented) 3.5.dp else 2.dp).toPx(), join = StrokeJoin.Round))
     }
-    if (filled || active) drawPath(diamond, Color.White)
-    else drawPath(diamond, Am.OnDark.copy(alpha = if (active) 1f else 0.67f),
-        style = Stroke(1.dp.toPx(), join = StrokeJoin.Round))
+    if (filled || active || selected) drawPath(diamond, Color.White)
+    else drawPath(diamond, Am.OnDark.copy(alpha = 0.67f), style = Stroke(1.dp.toPx(), join = StrokeJoin.Round))
 }

@@ -267,11 +267,12 @@ private fun GroupMemberClip(
                 drawClip(layer, outline, left, right)
                 if (framed) drawSelectedTape(maxOf(left, sidebarWidth.roundToPx().toFloat()), right, 2.5.dp.toPx(), size.height - 2.5.dp.toPx())
                 val current = row.owner.frameAt(row.localTime(timeMs))
+                val picked = selection.keys.asSequence().filter { it.layerId == layer.id && it.groups == row.groups }
+                    .map { it.frame }.toSet()
                 clipRect(left = maxOf(0f, visibleLeft - 5.dp.toPx()), right = minOf(size.width, visibleRight + 5.dp.toPx())) {
                     for ((frames, strong) in listOf(faint to false, active to true)) for (frame in frames) {
                         val x = row.hostTime(row.owner.frameStart(frame))?.let(keyXAt) ?: continue
-                        val picked = strong && ref?.let { InlineKey(layer.id, it, frame, row.groups) in selection.keys } == true
-                        if (x in visibleLeft..visibleRight) drawTimelineKeyAt(outline, x, center.y, strong, picked, strong && frame == current)
+                        if (x in visibleLeft..visibleRight) drawTimelineKeyAt(outline, x, center.y, strong, frame in picked, strong && frame == current)
                     }
                 }
             }
