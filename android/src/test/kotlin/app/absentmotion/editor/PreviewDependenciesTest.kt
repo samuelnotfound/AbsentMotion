@@ -53,6 +53,59 @@ class PreviewDependenciesTest {
         assertFalse(ranges.any { 10 in it })
     }
 
+    @Test fun transformKeysKeepFramesBeforeTheirFirstVisualChange() {
+        val base = Scene.parse("<scene width=\"100\" height=\"100\" fps=\"25\" totalTime=\"4000\">" +
+            "<shape id=\"1\" startTime=\"0\" endTime=\"4000\"><transform><scale value=\"1,1\"/></transform></shape></scene>")
+        val next = Scene.parse(base.toXml().replace("<scale value=\"1,1\"/>",
+            "<scale><kf t=\"0.5\" v=\"1,1\"/><kf t=\"1\" v=\"2,2\"/></scale>"))
+        val reuse = previewFrameAfterEdit(base, next)
+        assertEquals((0..50).toList(), (0..50).map(reuse))
+        assertEquals(null, reuse(51))
+        assertEquals(null, reuse(100))
+    }
+
+    @Test fun aNewKeyInvalidatesEarlierFramesWhenItChangesTheirInterpolation() {
+        val base = Scene.parse("<scene width=\"100\" height=\"100\" fps=\"25\" totalTime=\"4000\">" +
+            "<shape id=\"1\" startTime=\"0\" endTime=\"4000\"><transform>" +
+            "<scale><kf t=\"0\" v=\"1,1\"/><kf t=\"1\" v=\"2,2\"/></scale></transform></shape></scene>")
+        val next = Scene.parse(base.toXml().replace("<kf t=\"1\" v=\"2,2\"/>",
+            "<kf t=\"0.5\" v=\"3,3\"/><kf t=\"1\" v=\"2,2\"/>"))
+        val reuse = previewFrameAfterEdit(base, next)
+        assertEquals(0, reuse(0))
+        assertEquals(null, reuse(25))
+        assertEquals(null, reuse(50))
+    }
+
+    @Test fun isolatedClipMovesCanReuseFramesButAnOverlapRequiresAComposite() {
+        val base = scene()
+        val shifted = base.update(1) { it.movedTo(base.frameStart(1)) }
+        val reuse = previewFrameAfterEdit(base, shifted)
+        assertEquals(null, reuse(30))
+        assertEquals(1, reuse(0))
+        assertEquals(11, reuse(10))
+        assertEquals(140, reuse(140))
+
+        val crowded = base.update(2) { it.movedTo(0) }
+        val overlap = crowded.update(1) { it.movedTo(crowded.frameStart(1)) }
+        assertEquals(null, previewFrameAfterEdit(crowded, overlap)(10))
+    }
+
+    @Test fun remappingKeepsCachedBytesAndReleasesInvalidFrames() {
+        val directory = java.nio.file.Files.createTempDirectory("preview-reuse").toFile()
+        FrameStore(0, budget = 8, spill = directory, memoryBudget = 4).use { store ->
+            assertTrue(store.put(5, byteArrayOf(1, 2, 3, 4)))
+            assertTrue(store.put(6, byteArrayOf(5, 6, 7, 8)))
+            val spill = directory.listFiles()!!.single()
+            store.remap { frame -> if (frame == 6) 7 else null }
+            assertFalse(5 in store)
+            assertFalse(6 in store)
+            assertEquals(listOf(7..7), store.runs(onDisk = true))
+            assertTrue(spill.exists())
+            assertEquals(listOf<Byte>(5, 6, 7, 8), store[7]?.toList())
+            assertEquals(4L, store.bytes)
+        }
+    }
+
     @Test fun dimensionsResourcesAndUnknownDependenciesInvalidateConservatively() {
         val before = scene()
         assertEquals(listOf(0..before.lastFrame), previewDirtyRanges(before, Scene.parse(before.node.toXml().replace("width=\"100\"", "width=\"200\""))))

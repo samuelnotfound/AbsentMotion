@@ -180,6 +180,18 @@ class FrameStore(
         count = records.size
     }
 
+    @Synchronized fun remap(destination: (Int) -> Int?) {
+        val reused = java.util.TreeMap<Int, Record>()
+        for ((frame, record) in records) {
+            val index = destination(frame)
+            if (index == null) release(record)
+            else reused.put(index, record)?.let(::release)
+        }
+        records.clear()
+        records.putAll(reused)
+        count = records.size
+    }
+
     @Synchronized fun evictFarther(at: Int, frame: Int): Boolean {
         if (records.isEmpty()) return false
         fun distance(f: Int) = if (f >= at) (f - at).toLong() else 2L * (at - f)
@@ -466,9 +478,9 @@ object PreviewCache {
         val before = key
         if (before != null && before.copy(scene = next.scene) == next && storeSize == size && preparedCell == cell) {
             if (!before.matchesFrames(next)) {
-                val dirty = withContext(Dispatchers.Default) { previewDirtyRanges(before.scene, next.scene) }
+                val reuse = withContext(Dispatchers.Default) { previewFrameAfterEdit(before.scene, next.scene) }
                 if (!wanted() || key !== before) return null
-                store?.removeWhere { frame -> frame > next.scene.lastFrame || dirty.any { frame in it } }
+                store?.remap(reuse)
                 player?.drop()
                 revise(force = true)
             }
@@ -602,11 +614,12 @@ object PreviewCache {
         val height = (scene.height / next.divisor).coerceAtLeast(1)
         val range = scene.workArea
         val cell = checkerCell
+        val before = key
         val kept = store?.takeIf {
-            phase == Phase.Ready && key?.matchesFrames(next) == true &&
+            phase == Phase.Ready && before?.copy(scene = next.scene) == next &&
                 storeSize == (width to height) && preparedCell == cell
         }
-        val covered = kept?.countIn(range) ?: 0
+        val covered = if (before?.matchesFrames(next) == true) kept?.countIn(range) ?: 0 else 0
         if (kept != null && covered == range.frameCount) {
             paused = false
             key = next
@@ -636,7 +649,16 @@ object PreviewCache {
                 building = built
                 var resources = next.resources
                 val outcome = try {
-                    withContext(Dispatchers.Default) { renderFrames(state.engine, scene, range, covered, width, height, cell, next.accurateBlur, next.camera, built) { resources = it } }
+                    withContext(Dispatchers.Default) {
+                        if (kept != null && before != null && !before.matchesFrames(next)) {
+                            built.remap(previewFrameAfterEdit(before.scene, scene))
+                        }
+                        val valid = built.countIn(range)
+                        progress = (valid.toFloat() / range.frameCount).coerceAtMost(0.99f)
+                        if (valid == range.frameCount) Outcome.Done
+                        else renderFrames(state.engine, scene, range, valid, width, height, cell,
+                            next.accurateBlur, next.camera, built) { resources = it }
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: OutOfMemoryError) {
