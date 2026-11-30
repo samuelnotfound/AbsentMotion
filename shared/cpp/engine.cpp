@@ -356,13 +356,15 @@ private:
     std::map<MediaKey, std::vector<ImportedTexture>> fImported;
     sk_sp<GrDirectContext> fGanesh;
     struct ScrubRead {
-        int64_t serial;
         int width;
         int height;
+        std::chrono::steady_clock::time_point deadline;
+        bool abandoned = false;
         std::atomic<bool> ready{false};
         std::unique_ptr<const SkImage::AsyncReadResult> result;
     };
-    std::shared_ptr<ScrubRead> fScrubRead;
+    static constexpr size_t kMaxPreviewReads = 2;
+    std::map<int64_t, std::shared_ptr<ScrubRead>> fScrubReads;
     void readScrubFrame(SkSurface* frame, int64_t serial);
 
     std::vector<std::unique_ptr<Target>> fTargets;
@@ -644,7 +646,7 @@ EngineImpl::~EngineImpl() {
     fEffects.forgetHeld();
     while (!fImported.empty()) this->forgetImported(fImported.begin()->first);
     this->syncGpu();
-    fScrubRead.reset();
+    fScrubReads.clear();
     this->syncPipelines();
     if (fGraphite) {
         auto cleanup = fGraphite->makeRecorder();
@@ -1273,7 +1275,12 @@ bool EngineImpl::moshFrame(const std::string& uri, int64_t layerId, int step, AH
 
 int EngineImpl::renderScene(Target* target, double timeMs, float scale, float dx, float dy,
                             uint32_t background, int64_t selectedId, int handles, const PreviewOptions& view) {
-    const bool read = view.scrubSerial > 0 && (!fScrubRead || fScrubRead->ready.load());
+    if (view.scrubSerial > 0) {
+        std::erase_if(fScrubReads, [](const auto& entry) {
+            return entry.second->abandoned && entry.second->ready.load();
+        });
+    }
+    const bool read = view.scrubSerial > 0 && fScrubReads.size() < kMaxPreviewReads;
     sk_sp<SkSurface> clean;
     const int result = this->frame(target, 0, false, [&](SkCanvas* canvas) {
         const LayerEffects fx = this->layerEffects();
@@ -1288,10 +1295,10 @@ int EngineImpl::renderScene(Target* target, double timeMs, float scale, float dx
 
 void EngineImpl::readScrubFrame(SkSurface* frame, int64_t serial) {
     auto read = std::make_shared<ScrubRead>();
-    read->serial = serial;
     read->width = frame->width();
     read->height = frame->height();
-    fScrubRead = read;
+    read->deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(120);
+    fScrubReads.emplace(serial, read);
     const auto out = SkImageInfo::Make(read->width, read->height, kRGBA_8888_SkColorType, kUnpremul_SkAlphaType,
                                        SkColorSpace::MakeSRGB());
     const auto rect = SkIRect::MakeWH(read->width, read->height);
@@ -1311,12 +1318,19 @@ void EngineImpl::readScrubFrame(SkSurface* frame, int64_t serial) {
 }
 
 int EngineImpl::takeScrubFrame(int64_t serial, std::vector<uint8_t>* rgba) {
-    if (fGpuFailed || !fScrubRead) return -1;
+    if (fGpuFailed) return -1;
+    const auto pending = fScrubReads.find(serial);
+    if (pending == fScrubReads.end()) return -1;
     if (fGraphite) fGraphite->checkAsyncWorkCompletion();
     else fGanesh->checkAsyncWorkCompletion();
-    if (fScrubRead->serial != serial) return -1;
-    if (!fScrubRead->ready.load()) return 0;
-    const auto read = std::move(fScrubRead);
+    const auto& next = pending->second;
+    if (!next->ready.load()) {
+        if (std::chrono::steady_clock::now() < next->deadline) return 0;
+        next->abandoned = true;
+        return -1;
+    }
+    const auto read = std::move(pending->second);
+    fScrubReads.erase(pending);
     if (!read->result) return -1;
     const size_t row = (size_t)read->width * 4;
     rgba->resize(row * read->height);

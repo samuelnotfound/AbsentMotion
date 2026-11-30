@@ -10,7 +10,7 @@ import android.util.Log
 import android.view.Surface
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withContext
@@ -75,10 +75,19 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     private val handler = Handler(thread.looper)
     private val dispatcher = handler.asCoroutineDispatcher()
     private val mediaScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val displayedFramesChannel = Channel<DisplayedPreviewFrame>(Channel.CONFLATED)
+    private val displayedFramesChannel = Channel<DisplayedPreviewFrame>(capacity = 2, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     internal val displayedFrames = displayedFramesChannel.receiveAsFlow()
-    private var previewRead: Job? = null
+    private data class PreviewRead(val scene: Scene, val view: PreviewView, val resources: Long)
+
+    private val previewReads = LinkedHashMap<Long, PreviewRead>()
     private var previewReadSerial = 0L
+    private var waitingForPreviewRead = false
+    private val pollPreviewReads = Runnable {
+        if (!closed && !capturing) {
+            collectPreviewReads()
+            if (waitingForPreviewRead && previewReads.size < MAX_PREVIEW_READS) requestRender()
+        }
+    }
     val fonts = context?.let { FontLibrary(it) }
     private var fontJob: Job? = null
     private var effectLabelsJob: Job? = null
@@ -253,6 +262,10 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             target = 0L
             engine?.close()
             engine = null
+            previewReads.clear()
+            previewReadSerial = 0L
+            waitingForPreviewRead = false
+            handler.removeCallbacks(pollPreviewReads)
             installed = null
             lost = true
         }
@@ -671,10 +684,14 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     watchPaused = false
                     if (watchedFrames >= 0) { gpuCheck?.trying(native.openGl); closeWatchLater() }
                 }
-                val cacheScene = mediaScene?.takeIf {
-                    exact && v.cacheDisplay && previewRead?.isActive != true && shownSerial != previewReadSerial
-                }
-                val readSerial = if (cacheScene != null) shownSerial else 0L
+                collectPreviewReads()
+                val cacheScene = mediaScene?.takeIf { exact && v.cacheDisplay && shownSerial != previewReadSerial }
+                val readAvailable = previewReads.size < MAX_PREVIEW_READS
+                waitingForPreviewRead = cacheScene != null && !readAvailable && playing && v.frameAccurate
+                if (waitingForPreviewRead) return
+
+                val readSerial = if (cacheScene != null && readAvailable) shownSerial else 0L
+                val resources = mediaRevision.value
                 val started = System.nanoTime()
                 if (target != 0L && native.renderScene(target, v.timeMs.toDouble(), v.scale, v.dx, v.dy, background, v.selectedId, v.handles, v, readSerial) != 0) {
                     Log.e("AMEngine", "preview rendering failed")
@@ -687,7 +704,11 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     renders++
                     if (presentedTo.value !== surface) presentedTo.value = surface
                     renderedView.value = RenderedView(shownSerial, v.timeMs, exact)
-                    if (cacheScene != null && readSerial > 0L) readDisplayedFrame(native, cacheScene, v, readSerial)
+                    if (cacheScene != null && readSerial > 0L) {
+                        previewReadSerial = readSerial
+                        previewReads[readSerial] = PreviewRead(cacheScene, v, resources)
+                        collectPreviewReads()
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -699,22 +720,24 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         }
     }
 
-    private fun readDisplayedFrame(native: NativeEngine, scene: Scene, view: PreviewView, serial: Long) {
-        previewReadSerial = serial
-        val resources = mediaRevision.value
-        previewRead = mediaScope.launch {
-            repeat(24) {
-                delay(5)
-                val pixels = withContext(dispatcher) {
-                    if (closed || engine !== native || capturing) return@withContext ByteArray(0)
-                    native.takeScrubFrame(serial)
-                }
-                if (pixels != null) {
-                    if (pixels.isNotEmpty()) displayedFramesChannel.trySend(DisplayedPreviewFrame(scene, view, resources, pixels))
-                    return@launch
-                }
-            }
+    private fun collectPreviewReads() {
+        if (previewReads.isEmpty()) return
+        val native = engine ?: return
+        handler.removeCallbacks(pollPreviewReads)
+        val pending = previewReads.entries.iterator()
+        while (pending.hasNext()) {
+            val (serial, read) = pending.next()
+            val pixels = try {
+                native.takeScrubFrame(serial)
+            } catch (_: OutOfMemoryError) {
+                pending.remove()
+                Log.w("AMEngine", "Not enough memory to copy a preview frame")
+                continue
+            } ?: break
+            pending.remove()
+            if (pixels.isNotEmpty()) displayedFramesChannel.trySend(DisplayedPreviewFrame(read.scene, read.view, read.resources, pixels))
         }
+        if (previewReads.isNotEmpty()) handler.postDelayed(pollPreviewReads, 4L)
     }
 
     suspend fun capturePreviewFrame(document: Scene, timeMs: Int, width: Int, height: Int, accurateBlur: Boolean, camera: Boolean = true,
@@ -959,6 +982,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         if (closed) return
         closed = true
         displayedFramesChannel.cancel()
+        handler.removeCallbacks(pollPreviewReads)
         audio?.close()
         mediaJob?.cancel()
         mediaScope.launch {
@@ -982,6 +1006,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 
 private val instances = java.util.concurrent.atomic.AtomicLong()
 
+private const val MAX_PREVIEW_READS = 2
 private const val GPU_RETRY_MS = 1000L
 private const val SURVIVE_MS = 8000L
 private const val GOOD_FRAMES = 3
