@@ -1,20 +1,24 @@
 package app.absentmotion.audio
 
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.roundToLong
 
 internal class FrameAudio(private val firstFrame: Int, private val fps: Int, val speed: Double) {
     val startMs = firstFrame * 1000.0 / fps
 
-    private val changed = Object()
+    private val lock = ReentrantLock()
+    private val changed = lock.newCondition()
     @Volatile private var shownUntil = firstFrame
     @Volatile private var rate = 0
     @Volatile private var played = 0L
     @Volatile private var stopped = false
 
-    fun show(frame: Int) = synchronized(changed) {
+    fun show(frame: Int) = lock.withLock {
         if (!stopped && frame + 1 > shownUntil) {
             shownUntil = frame + 1
-            changed.notifyAll()
+            changed.signalAll()
         }
     }
 
@@ -44,10 +48,10 @@ internal class FrameAudio(private val firstFrame: Int, private val fps: Int, val
                     written += frames
                 }
                 played = position().coerceIn(played, written)
-                if (frames == 0) synchronized(changed) {
+                if (frames == 0) lock.withLock {
                     if (!stopped && sampleAt(shownUntil, rate) <= written) {
                         if (played == written) idle()
-                        changed.wait(if (played < written) 5L else 0L)
+                        if (played < written) changed.await(5, TimeUnit.MILLISECONDS) else changed.await()
                     }
                 }
             }
@@ -56,8 +60,8 @@ internal class FrameAudio(private val firstFrame: Int, private val fps: Int, val
         }
     }
 
-    fun stop() = synchronized(changed) {
+    fun stop() = lock.withLock {
         stopped = true
-        changed.notifyAll()
+        changed.signalAll()
     }
 }
