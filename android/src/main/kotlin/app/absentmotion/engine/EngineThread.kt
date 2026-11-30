@@ -744,7 +744,8 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 continue
             } ?: break
             pending.remove()
-            if (pixels.isNotEmpty() || read.cacheWrite != null) {
+            if (pixels.isEmpty()) read.cacheWrite?.complete()
+            else {
                 val frame = DisplayedPreviewFrame(read.scene, read.view, read.resources, pixels, read.cacheWrite)
                 if (displayedFramesChannel.trySend(frame).isFailure) read.cacheWrite?.complete()
             }

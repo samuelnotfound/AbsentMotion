@@ -189,8 +189,8 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
         val timeMs = state.timeMs
         val liveFrame = rendered.value
         val covered = PreviewCache.covers(frame)
-        val copying = liveFrame.timeMs == timeMs && liveFrame.cacheWrite?.isCompleted == false
-        val holdForCache = state.playing && (covered || copying)
+        val caching = state.frameAccuratePlayback && PreviewCache.shouldCacheDisplay(state)
+        val holdForCache = state.playing && (covered || caching)
         return live.draws(state.playing, frame, timeMs, shownFrame == frame && covered, liveFrame, shownFrame, holdForCache)
     }
     Canvas(Modifier.fillMaxSize()) {

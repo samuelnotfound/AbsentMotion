@@ -615,10 +615,15 @@ object PreviewCache {
             state.previewChange == null && state.editorCamera == null && state.drawing == null &&
             state.soloMode == 0 && !state.pixelMode && state.scene.layers.isNotEmpty()
 
+    internal fun shouldCacheDisplay(state: EditorState): Boolean =
+        canCacheDisplay(state) && (state.cameraMode || state.scene.layers.none { it.kind == "camera" })
+
+    internal fun containsDisplayedFrame(state: EditorState, frame: Int): Boolean =
+        key?.matchesFrames(keyOf(state)) == true && covers(frame)
+
     internal fun wantsDisplayedFrame(state: EditorState, frame: Int): Boolean {
-        if (!canCacheDisplay(state)) return false
+        if (!shouldCacheDisplay(state)) return false
         val next = keyOf(state)
-        if (!next.camera && next.scene.layers.any { it.kind == "camera" }) return false
         val width = (next.scene.width / next.divisor).coerceAtLeast(1)
         val height = (next.scene.height / next.divisor).coerceAtLeast(1)
         return !(key?.matchesFrames(next) == true && covers(frame)) && heapRoom(width.toLong() * height * 12)
@@ -636,27 +641,10 @@ object PreviewCache {
         val width = (next.scene.width / next.divisor).coerceAtLeast(1)
         val height = (next.scene.height / next.divisor).coerceAtLeast(1)
         val frameBytes = width.toLong() * height * 4
-        if (!heapRoom(frameBytes * 3)) return
+        val pixels = captured.pixels
+        if (pixels.size.toLong() != frameBytes || !heapRoom(frameBytes * 3)) return
         val target = ensureStore(context, next, frame, cell, width, height, ::wanted) ?: return
         if (frame in target) return
-
-        val pixels = if (captured.pixels.size.toLong() == frameBytes) captured.pixels else {
-            fun accept() = captured.cacheWrite?.isCompleted == false && target === store && wanted() &&
-                state.playing && state.frameAccuratePlayback && state.frame == frame
-            if (!accept()) return
-            val retry = try {
-                state.engine.capturePreviewFrame(next.scene, captured.view.timeMs, width, height, next.accurateBlur, next.camera,
-                    allowPlaying = true, accept = ::accept)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Cannot copy preview frame " + frame, e)
-                null
-            } catch (_: OutOfMemoryError) {
-                null
-            }
-            retry?.takeIf { it.size.toLong() == frameBytes } ?: return
-        }
         withContext(Dispatchers.Default) { flattenOnChecker(pixels, width, height, cell) }
         if (target !== store || !wanted()) return
         if (target.stage(frame, pixels)) {
@@ -687,6 +675,30 @@ object PreviewCache {
             Log.w(TAG, "Not enough memory to retain a preview frame")
         } finally {
             if (!held) encoder.bitmap.recycle()
+        }
+    }
+
+    internal suspend fun capturePlaybackFrame(state: EditorState, context: Context) {
+        val frame = state.frame
+        val next = keyOf(state)
+        val view = state.previewView?.takeIf { it.timeMs == state.timeMs } ?: return
+        val width = (next.scene.width / next.divisor).coerceAtLeast(1)
+        val height = (next.scene.height / next.divisor).coerceAtLeast(1)
+        if (!heapRoom(width.toLong() * height * 12)) return
+
+        fun accept() = state.playing && state.frameAccuratePlayback && state.frame == frame &&
+            shouldCacheDisplay(state) && next.matchesFrames(keyOf(state))
+
+        try {
+            val pixels = state.engine.capturePreviewFrame(next.scene, view.timeMs, width, height, next.accurateBlur, next.camera,
+                allowPlaying = true, decodeVideo = true, accept = ::accept) ?: return
+            if (accept()) rememberDisplayedFrame(state, context, DisplayedPreviewFrame(next.scene, view, next.resources, pixels, null))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Cannot copy preview frame " + frame, e)
+        } catch (_: OutOfMemoryError) {
+            Log.w(TAG, "Not enough memory to copy a preview frame")
         }
     }
 

@@ -3,6 +3,7 @@ package app.absentmotion.ui.editor
 import kotlinx.coroutines.flow.drop
 import app.absentmotion.ui.adaptive.deskLayout
 import app.absentmotion.platform.Log
+import app.absentmotion.platform.Context
 import app.absentmotion.platform.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.safeDrawing
@@ -316,7 +317,7 @@ private fun Playback(state: EditorState) {
             var audible = allowAudio && audio?.play(startMs.toDouble()) == true
             if (!audible) {
                 state.frameAccuratePlayback = true
-                if (!state.playFramesInOrder(workStart until workEnd, speed, syncAudio = !allowAudio)) {
+                if (!state.playFramesInOrder(context, workStart until workEnd, speed, syncAudio = !allowAudio)) {
                     android.widget.Toast.makeText(context, context.getString(R.string.preview_cache_failed), android.widget.Toast.LENGTH_LONG).show()
                 }
                 return@LaunchedEffect
@@ -376,13 +377,14 @@ private fun EditorState.previewFrameDrawn(exactMode: Boolean): Boolean {
         rendered.serial >= previewViewSerial && rendered.timeMs == timeMs && rendered.exact
 }
 
-private suspend fun EditorState.playFramesInOrder(range: IntRange, speed: Int, syncAudio: Boolean): Boolean {
+private suspend fun EditorState.playFramesInOrder(context: Context, range: IntRange, speed: Int, syncAudio: Boolean): Boolean {
     val fps = scene.fps
     val pacing = FramePlaybackPacing(fps, speed)
     val audio = engine.audio.takeIf { syncAudio }
     var current = frame
     var sound = audio?.playFrames(current, fps, speed)
     var requestedAt = withFrameNanos { it }
+    var cacheRetryAt = requestedAt
     pacing.reset(requestedAt)
     while (playing) {
         val now = withFrameNanos { it }
@@ -395,18 +397,28 @@ private suspend fun EditorState.playFramesInOrder(range: IntRange, speed: Int, s
             if (frame != current) frame = current
             sound = audio?.playFrames(current, fps, speed)
             requestedAt = now
+            cacheRetryAt = now
             pacing.reset(now)
         }
         val drawn = previewFrameDrawn(exactMode = true)
+        val cached = !PreviewCache.shouldCacheDisplay(this) || PreviewCache.containsDisplayedFrame(this, current)
         val timedOut = now - requestedAt >= 12_000_000_000L
-        if (!drawn && timedOut) {
+        if ((!drawn || !cached) && timedOut) {
             playing = false
             return false
         }
-        val displayed = engine.rendered.value
-        if (!timedOut && displayed.serial >= previewViewSerial && displayed.timeMs == timeMs &&
-            displayed.cacheWrite?.isCompleted == false) continue
-        if (drawn) sound?.show(current)
+        if (!drawn) continue
+        if (!cached) {
+            val displayed = engine.rendered.value
+            val copying = displayed.serial >= previewViewSerial && displayed.timeMs == timeMs &&
+                displayed.cacheWrite?.isCompleted == false
+            if (!copying && now >= cacheRetryAt) {
+                cacheRetryAt = now + 100_000_000L
+                PreviewCache.capturePlaybackFrame(this, context)
+            }
+            continue
+        }
+        sound?.show(current)
         if (sound?.canAdvance(current, current == range.last) == false) {
             if (!timedOut) continue
             audio?.stop()
@@ -423,6 +435,7 @@ private suspend fun EditorState.playFramesInOrder(range: IntRange, speed: Int, s
         }
         frame = current
         requestedAt = now
+        cacheRetryAt = now
     }
     return true
 }
