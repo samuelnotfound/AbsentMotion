@@ -53,11 +53,14 @@ class PreviewDependenciesTest {
         assertFalse(ranges.any { 10 in it })
     }
 
+    private fun scaleScene(scale: String) = Scene.parse(
+        "<scene width=\"100\" height=\"100\" fps=\"25\" totalTime=\"4000\">" +
+            "<shape id=\"1\" startTime=\"0\" endTime=\"4000\"><transform>$scale</transform></shape></scene>",
+    )
+
     @Test fun transformKeysKeepFramesBeforeTheirFirstVisualChange() {
-        val base = Scene.parse("<scene width=\"100\" height=\"100\" fps=\"25\" totalTime=\"4000\">" +
-            "<shape id=\"1\" startTime=\"0\" endTime=\"4000\"><transform><scale value=\"1,1\"/></transform></shape></scene>")
-        val next = Scene.parse(base.toXml().replace("<scale value=\"1,1\"/>",
-            "<scale><kf t=\"0.5\" v=\"1,1\"/><kf t=\"1\" v=\"2,2\"/></scale>"))
+        val base = scaleScene("<scale value=\"1,1\"/>")
+        val next = scaleScene("<scale><kf t=\"0.5\" v=\"1,1\"/><kf t=\"1\" v=\"2,2\"/></scale>")
         val reuse = previewFrameAfterEdit(base, next)
         assertEquals((0..50).toList(), (0..50).map(reuse))
         assertEquals(null, reuse(51))
@@ -65,11 +68,8 @@ class PreviewDependenciesTest {
     }
 
     @Test fun aNewKeyInvalidatesEarlierFramesWhenItChangesTheirInterpolation() {
-        val base = Scene.parse("<scene width=\"100\" height=\"100\" fps=\"25\" totalTime=\"4000\">" +
-            "<shape id=\"1\" startTime=\"0\" endTime=\"4000\"><transform>" +
-            "<scale><kf t=\"0\" v=\"1,1\"/><kf t=\"1\" v=\"2,2\"/></scale></transform></shape></scene>")
-        val next = Scene.parse(base.toXml().replace("<kf t=\"1\" v=\"2,2\"/>",
-            "<kf t=\"0.5\" v=\"3,3\"/><kf t=\"1\" v=\"2,2\"/>"))
+        val base = scaleScene("<scale><kf t=\"0\" v=\"1,1\"/><kf t=\"1\" v=\"2,2\"/></scale>")
+        val next = scaleScene("<scale><kf t=\"0\" v=\"1,1\"/><kf t=\"0.5\" v=\"3,3\"/><kf t=\"1\" v=\"2,2\"/></scale>")
         val reuse = previewFrameAfterEdit(base, next)
         assertEquals(0, reuse(0))
         assertEquals(null, reuse(25))
