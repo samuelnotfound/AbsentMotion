@@ -359,6 +359,7 @@ class EditorState(
     var previewView: app.absentmotion.engine.PreviewView? = null
     internal var previewViewSerial = 0L
     internal var drawnCacheFrameAt = 0L
+    internal var shownPreviewVideo by mutableStateOf<CachedPreviewSample?>(null)
     internal var frameAccuratePlayback by mutableStateOf(false)
 
     var keypad by mutableStateOf<KeypadRequest?>(null)

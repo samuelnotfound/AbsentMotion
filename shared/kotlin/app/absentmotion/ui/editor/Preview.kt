@@ -196,8 +196,9 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val usable = rememberUpdatedState(cacheUsable)
     val cachedMoving = remember(state) {
         derivedStateOf {
-            usable.value && (state.playing || state.timelineScrubbing) &&
-                PreviewCache.player?.shown?.frame == state.frame && PreviewCache.covers(state.frame)
+            val frame = state.frame
+            if (!usable.value || !state.playing && !state.timelineScrubbing || !PreviewCache.covers(frame)) false
+            else PreviewCache.video(frame)?.let { it == state.shownPreviewVideo } ?: (PreviewCache.player?.shown?.frame == frame)
         }
     }
     val cachedPlaying = remember(state) { derivedStateOf { state.playing && cachedMoving.value } }

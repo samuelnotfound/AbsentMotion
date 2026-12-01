@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -60,6 +63,7 @@ import app.absentmotion.editor.MultiSelect
 import app.absentmotion.editor.PreviewCache
 import app.absentmotion.editor.matchesFrames
 import app.absentmotion.engine.RenderedView
+import app.absentmotion.platform.CachedVideoPreview
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Presence
 import app.absentmotion.ui.theme.presence
@@ -180,7 +184,7 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
                 else -> 0
             }
             previous = frame
-            player.want(frame, direction, around = scrubbing && !playing)
+            if (PreviewCache.video(frame) == null) player.want(frame, direction, around = scrubbing && !playing)
         }
     }
     val rendered = state.engine.rendered.collectAsState()
@@ -204,10 +208,27 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
         )
         if (state.playing && shown.frame == state.frame) state.drawnCacheFrameAt = shown.at
     }
-    val shownFrame = player.shown?.frame ?: return
-    if (state.playing || state.timelineScrubbing) {
+    val moving = state.playing || state.timelineScrubbing
+    val frame = state.frame
+    val wantedVideo = if (moving) PreviewCache.video(frame) else null
+    val previousVideo = state.shownPreviewVideo
+    val liveFrame = rendered.value
+    val liveReady = liveFrame.timeMs == state.timeMs && liveFrame.serial >= live.requested
+    val imageReady = player.shown?.frame == frame && PreviewCache.video(frame) == null
+    val video = wantedVideo ?: previousVideo?.takeIf { !liveReady && !imageReady && (moving || it.frame == frame) }
+    if (video != null) {
+        val placed = with(LocalDensity.current) {
+            Modifier.offset { IntOffset(left.roundToInt(), top.roundToInt()) }
+                .requiredSize(width.coerceAtLeast(1f).toDp(), height.coerceAtLeast(1f).toDp())
+        }
+        CachedVideoPreview(video, placed, { state.shownPreviewVideo = it }, PreviewCache::discardVideo)
+    }
+
+    val shownFrame = (if (video != null) previousVideo?.frame else null) ?: player.shown?.frame ?: return
+    if (moving) {
         CachedSelection(state, shownFrame, left, top, width, height) {
-            player.shown?.frame == shownFrame && visible(shownFrame)
+            if (video != null && state.shownPreviewVideo != null) state.shownPreviewVideo?.frame == shownFrame
+            else player.shown?.frame == shownFrame && visible(shownFrame)
         }
     }
 }

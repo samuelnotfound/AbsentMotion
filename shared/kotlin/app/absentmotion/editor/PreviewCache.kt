@@ -19,12 +19,16 @@ import app.absentmotion.platform.releaseFrameImage
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.absentmotion.R
+import app.absentmotion.ai.FrameEncoder
+import app.absentmotion.platform.previewVideoCacheAvailable
+import app.absentmotion.platform.previewVideoComplete
 import app.absentmotion.Tier
 import app.absentmotion.engine.EngineThread
 import app.absentmotion.engine.DisplayedPreviewFrame
 import app.absentmotion.export.Smoothing
 import app.absentmotion.model.Scene
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -37,8 +41,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 
 private const val MIB = 1L shl 20
 private const val MAX_BUDGET = 256 * MIB
@@ -99,6 +105,10 @@ fun flattenOnChecker(rgba: ByteArray, width: Int, height: Int, cell: Float): Boo
     return translucent
 }
 
+internal data class CachedPreviewSample(val file: File, val index: Int, val fps: Int, val length: Int, val frame: Int) {
+    val timeUs: Long get() = index * 1_000_000L / fps
+}
+
 class FrameStore(
     private val start: Int,
     val budget: Long,
@@ -112,7 +122,11 @@ class FrameStore(
     internal data class StagedFrame(val index: Int, val pixels: ByteArray)
     private data class Record(
         val data: ByteArray?, val offset: Long, val size: Int, val saved: java.io.File? = null, val staged: Boolean = false,
+        val video: VideoSegment? = null,
     )
+    private class VideoSegment(val file: File, val size: Long, val fps: Int, val length: Int) {
+        var remaining = length
+    }
     private val records = java.util.TreeMap<Int, Record>()
     private val staged = LinkedHashSet<Int>()
     private var stagedBytes = 0L
@@ -228,7 +242,46 @@ class FrameStore(
         return true
     }
 
+    @Synchronized internal fun newVideoFile(): File? =
+        spill?.takeUnless { closed }?.let { File(it, (spillId++).toString() + ".mp4") }
+
+    @Synchronized internal fun keepVideo(file: File, frames: IntRange, fps: Int): Boolean {
+        val size = file.length()
+        if (closed || size <= 0L || frames.isEmpty() || frames.first < 0 || fps <= 0 ||
+            size > Int.MAX_VALUE || !fits(null, size.toInt()) || !fitsOnDisk(size.toInt()) ||
+            frames.any { records[it]?.video != null }) return false
+        val video = VideoSegment(file, size, fps, frames.last - frames.first + 1)
+        for (frame in frames) replace(frame, Record(null, (frame - frames.first).toLong(), 0, video = video))
+        diskBytes += size
+        bytes += size
+        count = records.size
+        return true
+    }
+
+    @Synchronized internal fun video(frame: Int): CachedPreviewSample? {
+        val record = records[frame] ?: return null
+        val video = record.video ?: return null
+        return CachedPreviewSample(video.file, record.offset.toInt(), video.fps, video.length, frame)
+    }
+
+    @Synchronized internal fun removeVideo(file: File) {
+        val entries = records.values.iterator()
+        while (entries.hasNext()) {
+            val record = entries.next()
+            if (record.video?.file == file) {
+                release(record)
+                entries.remove()
+            }
+        }
+        count = records.size
+    }
+
     private fun release(record: Record) {
+        val video = record.video
+        if (video != null && --video.remaining == 0) {
+            bytes -= video.size
+            if (video.file.delete() || !video.file.exists()) diskBytes -= video.size
+        }
         bytes -= record.size
         if (record.data != null) memoryBytes -= record.size
         if (record.staged) stagedBytes -= record.size
@@ -299,7 +352,7 @@ class FrameStore(
 
     @Synchronized internal fun read(frame: Int): FrameBytes? {
         if (closed) return null
-        val record = records[frame] ?: return null
+        val record = records[frame]?.takeIf { it.video == null } ?: return null
         val pixels = record.data ?: try {
             record.saved?.readBytes() ?: ByteArray(record.size).also { disk!!.seek(record.offset); disk.readFully(it) }
         } catch (_: java.io.IOException) { return null }
@@ -408,7 +461,7 @@ class FramePlayer internal constructor(private val store: FrameStore, val width:
     private fun decode(frame: Int, version: Long): Decoded? {
         synchronized(this) { decoded[frame] }?.let { return it }
         if (frame !in store) return null
-        val entry = store.read(frame) ?: return lost(frame)
+        val entry = store.read(frame) ?: return if (store.video(frame) != null) null else lost(frame)
         val reuse = synchronized(this) { victim() }
         val made = if (entry.raw && !store.raw) {
             val bitmap = try {
@@ -540,6 +593,18 @@ object PreviewCache {
         return store?.contains(frame) == true
     }
 
+    internal fun video(frame: Int): CachedPreviewSample? {
+        revision
+        return store?.video(frame)
+    }
+
+    internal fun discardVideo(sample: CachedPreviewSample) {
+        val target = store ?: return
+        if (target.video(sample.frame) != sample) return
+        target.removeVideo(sample.file)
+        revise(force = true)
+    }
+
     private fun createPlayer(built: FrameStore, width: Int, height: Int): FramePlayer =
         FramePlayer(built, width, height) {
             main.post {
@@ -555,7 +620,10 @@ object PreviewCache {
         if (paused) return PreRender.None
         if (phase == Phase.Ready && key?.matchesFrames(keyOf(state, resources)) == true) {
             val area = state.scene.workArea
-            return if (store?.countIn(area) == area.frameCount) PreRender.Ready else PreRender.None
+            val built = store ?: return PreRender.None
+            val canUpgrade = rendered?.matchesFrames(keyOf(state, resources)) != true &&
+                built.hasSpill && area.frameCount > 1 && previewVideoCacheAvailable(storeSize.first, storeSize.second)
+            return if (built.countIn(area) == area.frameCount && !canUpgrade) PreRender.Ready else PreRender.None
         }
         return if (rendered?.projectId == state.projectId) PreRender.Outdated else PreRender.None
     }
@@ -793,7 +861,9 @@ object PreviewCache {
                 storeSize == (width to height) && preparedCell == cell
         }
         val covered = if (before?.matchesFrames(next) == true) kept?.countIn(range) ?: 0 else 0
-        if (kept != null && covered == range.frameCount) {
+        val video = range.frameCount > 1 && previewVideoCacheAvailable(width, height)
+        val upgrade = video && kept?.hasSpill == true && rendered?.matchesFrames(next) != true
+        if (kept != null && covered == range.frameCount && !upgrade) {
             paused = false
             key = next
             rendered = next
@@ -828,9 +898,9 @@ object PreviewCache {
                         }
                         val valid = built.countIn(range)
                         progress = (valid.toFloat() / range.frameCount).coerceAtMost(0.99f)
-                        if (valid == range.frameCount) Outcome.Done
-                        else renderFrames(state.engine, scene, range, next.resources, width, height, cell,
-                            next.accurateBlur, next.camera, built) { resources = it }
+                        if (valid == range.frameCount && !upgrade) Outcome.Done
+                        else renderFrames(app, state.engine, scene, range, next.resources, width, height, cell,
+                            next.accurateBlur, next.camera, built, video) { resources = it }
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -873,7 +943,7 @@ object PreviewCache {
     @Volatile private var stillNs = 0L
     @Volatile private var encodeNs = 0L
 
-    private suspend fun renderFrames(engine: EngineThread, scene: Scene, range: IntRange, previousResources: Long, width: Int, height: Int, cell: Float, accurateBlur: Boolean, camera: Boolean, built: FrameStore,
+    private suspend fun renderFrames(context: Context, engine: EngineThread, scene: Scene, range: IntRange, previousResources: Long, width: Int, height: Int, cell: Float, accurateBlur: Boolean, camera: Boolean, built: FrameStore, video: Boolean,
                                      ready: (Long) -> Unit): Outcome =
         engine.exportSession(scene.toXml(), Smoothing(), scene.fps) {
             val resources = engine.mediaRevision.value
@@ -881,6 +951,13 @@ object PreviewCache {
             ready(resources)
             stillNs = 0L
             encodeNs = 0L
+            if (built.hasSpill && video) {
+                renderVideoSegments(context, scene, range, width, height, cell, built) { frame ->
+                    previewStill(scene.frameStart(frame), width, height, accurateBlur, camera)
+                }
+                if (stopRequested) return@exportSession Outcome.Stopped
+                if (built.countIn(range) == range.frameCount) return@exportSession Outcome.Done
+            }
             val encoders = arrayOf(Encoder(width, height), Encoder(width, height))
             try {
                 coroutineScope {
@@ -938,6 +1015,74 @@ object PreviewCache {
                 encoders.forEach { it.bitmap.recycle() }
             }
         }
+
+    private suspend fun renderVideoSegments(
+        context: Context, scene: Scene, range: IntRange, width: Int, height: Int, cell: Float,
+        built: FrameStore, render: suspend (Int) -> ByteArray?,
+    ) {
+        val argb = IntArray(width * height)
+        var start = range.first
+        while (start <= range.last && !stopRequested) {
+            if (built.video(start) != null) {
+                start++
+                continue
+            }
+            var end = start
+            val limit = minOf(start + scene.fps - 1, range.last)
+            while (end < limit && built.video(end + 1) == null) end++
+            if (end == start) {
+                start++
+                continue
+            }
+            val file = built.newVideoFile() ?: return
+            var kept = false
+            try {
+                FrameEncoder.open(context, file, width, height, scene.fps.toFloat(), 0, null,
+                    listOf(android.media.MediaFormat.MIMETYPE_VIDEO_AVC)).use { encoder ->
+                    for (frame in start..end) {
+                        coroutineContext.ensureActive()
+                        if (stopRequested || !heapRoom(width.toLong() * height * 12)) return
+                        val started = System.nanoTime()
+                        val saved = built.read(frame)
+                        val bitmap = saved?.takeUnless { it.raw }?.let { BitmapFactory.decodeByteArray(it.bytes, 0, it.bytes.size) }
+                        if (bitmap != null) {
+                            try {
+                                if (bitmap.width != width || bitmap.height != height) return
+                                bitmap.getPixels(argb, 0, width, 0, 0, width, height)
+                            } finally {
+                                bitmap.recycle()
+                            }
+                        } else {
+                            val raw = saved?.takeIf { it.raw }?.bytes
+                            val rgba = raw ?: (render(frame) ?: return).also { flattenOnChecker(it, width, height, cell) }
+                            for (i in argb.indices) {
+                                val at = 4 * i
+                                argb[i] = (0xff shl 24) or ((rgba[at].toInt() and 255) shl 16) or
+                                    ((rgba[at + 1].toInt() and 255) shl 8) or (rgba[at + 2].toInt() and 255)
+                            }
+                        }
+                        stillNs += System.nanoTime() - started
+                        val writing = System.nanoTime()
+                        encoder.write((frame - start) * 1_000_000L / scene.fps, argb)
+                        encodeNs += System.nanoTime() - writing
+                    }
+                    encoder.finish((end - start + 1) * 1_000_000L / scene.fps)
+                }
+                kept = previewVideoComplete(file, end - start + 1, scene.fps) &&
+                    built.keepVideo(file, start..end, scene.fps)
+                if (!kept) return
+                progress = (built.countIn(range).toFloat() / range.frameCount).coerceAtMost(0.99f)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Cannot store a preview video segment", e)
+                return
+            } finally {
+                if (!kept) file.delete()
+            }
+            start = end + 1
+        }
+    }
 
     private fun heapRoom(needed: Long): Boolean {
         val runtime = Runtime.getRuntime()

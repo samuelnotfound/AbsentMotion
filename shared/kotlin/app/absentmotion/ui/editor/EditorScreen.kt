@@ -369,6 +369,8 @@ private fun Playback(state: EditorState) {
 
 private fun EditorState.previewFrameDrawn(exactMode: Boolean): Boolean {
     if (PreviewCache.covers(frame) && cacheMatches(this, engine.mediaRevision.value)) {
+        val video = PreviewCache.video(frame)
+        if (video != null) return shownPreviewVideo == video
         val cached = PreviewCache.player?.shown
         return cached != null && cached.frame == frame && cached.at == drawnCacheFrameAt
     }
@@ -380,7 +382,9 @@ private fun EditorState.previewFrameDrawn(exactMode: Boolean): Boolean {
 
 private fun EditorState.requestCachedPlaybackFrame(frame: Int) {
     val player = PreviewCache.player ?: return
-    if (PreviewCache.covers(frame) && cacheMatches(this, engine.mediaRevision.value)) player.want(frame, 1, around = false)
+    if (PreviewCache.covers(frame) && PreviewCache.video(frame) == null && cacheMatches(this, engine.mediaRevision.value)) {
+        player.want(frame, 1, around = false)
+    }
 }
 
 private suspend fun EditorState.playFramesInOrder(context: Context, range: IntRange, speed: Int): Boolean {

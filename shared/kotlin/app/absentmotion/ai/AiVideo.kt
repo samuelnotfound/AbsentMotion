@@ -173,11 +173,14 @@ internal class FrameEncoder private constructor(
     }
 
     companion object {
-        fun open(context: Context, file: File, stride: Int, rows: Int, fps: Float, rotation: Int, soundFrom: String?): FrameEncoder {
+        fun open(
+            context: Context, file: File, stride: Int, rows: Int, fps: Float, rotation: Int, soundFrom: String?,
+            mimeTypes: List<String> = listOf(MediaFormat.MIMETYPE_VIDEO_AVC, MediaFormat.MIMETYPE_VIDEO_HEVC),
+        ): FrameEncoder {
             val width = maxOf(2, stride and 1.inv())
             val height = maxOf(2, rows and 1.inv())
             val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
-            for (mime in listOf(MediaFormat.MIMETYPE_VIDEO_AVC, MediaFormat.MIMETYPE_VIDEO_HEVC)) {
+            for (mime in mimeTypes) {
                 val format = MediaFormat.createVideoFormat(mime, width, height).apply {
                     setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
                     setInteger(MediaFormat.KEY_BIT_RATE, videoBitrate(width, height, fps))

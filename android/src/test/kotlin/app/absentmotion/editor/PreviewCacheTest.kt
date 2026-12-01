@@ -10,6 +10,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreviewCacheTest {
+    @Test fun videoSegmentsCountOnceOnDiskAndValidSamplesSurviveAnEdit() {
+        val directory = java.nio.file.Files.createTempDirectory("preview-video-test").toFile()
+        FrameStore(0, budget = 16, spill = directory, memoryBudget = 4).use { store ->
+            assertTrue(store.put(21, byteArrayOf(13, 14)))
+            val file = checkNotNull(store.newVideoFile())
+            file.writeBytes(ByteArray(10))
+            assertTrue(store.keepVideo(file, 20..22, 30))
+            assertEquals(10L, store.bytes)
+            assertEquals(listOf(20..22), store.runs(onDisk = true))
+            assertEquals(33_333L, store.video(21)?.timeUs)
+            assertNull(store[21])
+
+            store.remap { if (it == 21) null else it + 3 }
+            assertTrue(file.exists())
+            assertEquals(10L, store.bytes)
+            assertEquals(listOf(23..23, 25..25), store.runs(onDisk = true))
+            assertEquals(66_666L, store.video(25)?.timeUs)
+            store.removeVideo(file)
+            assertEquals(0L, store.bytes)
+            assertFalse(file.exists())
+        }
+    }
+
     @Test fun reportsMemoryAndStorageRunsAndReusesSpace() {
         val directory = java.nio.file.Files.createTempDirectory("preview-spill-test").toFile()
         FrameStore(0, budget = 12, spill = directory, memoryBudget = 4).use { store ->
