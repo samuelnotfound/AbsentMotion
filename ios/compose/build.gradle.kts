@@ -18,6 +18,7 @@ kotlin {
             kotlin.include(
                 "app/absentmotion/ui/editor/ChromeIconVectors.kt",
                 "app/absentmotion/ui/editor/PlayBarLayout.kt",
+                "app/absentmotion/ui/editor/TimelineRulerDrawing.kt",
             )
             dependencies {
                 implementation(compose.foundation)

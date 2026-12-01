@@ -10,7 +10,7 @@ Versions before 2.0.0 were never published or numbered. The entry for 1.0.0 stan
 
 ### Added
 
-- **Experimental iOS app**. Create or open project XML on iPhone and iPad. Edit basic 2D layers and transform keyframes, scrub the timeline, and play or export the work area. Saved project XML keeps unsupported layer and effect settings. The playback bar shares the Android layout and icons and uses native iOS undo, clipboard, and work-area haptics.
+- **Experimental iOS app**. Create or open project XML on iPhone and iPad. Edit basic 2D layers and transform keyframes, scrub the timeline, and play or export the work area. Saved project XML keeps unsupported layer and effect settings. The playback bar, timeline ruler, and work-area handles share their Android visuals. The app uses native iOS undo, clipboard, and work-area haptics.
 
 - **Play every frame**. Hold Play to choose muted playback that waits for each frame. Normal-speed playback with sound follows the audio clock.
 - **3D Size**. Use the X, Y, and Z rulers or the canvas handles to adjust scale. Shared scale uses one set of XYZ keys. The chain preserves proportions. Separate Dimensions opens independent axis controls and curves. Corner handles and pinch scale depth proportionally.

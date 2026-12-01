@@ -205,17 +205,7 @@ private val RowHeight get() = if (deskLayout) 30.dp else 28.dp
 
 
 private const val PlayheadWidth = 2f
-private val TickWidth = 1.dp
-private val TickShort = 5.dp
-private val TickHalfSecond = 12.dp
-private val TickSecond = 18.dp
-private const val MIN_TICK_GAP_DP = 3f
 private val PillWidth = 76.dp
-private val WorkAreaTop = 2.dp
-private val WorkAreaHeight = 13.dp
-private val CacheBarHeight = 3.dp
-private val CacheBarTop = WorkAreaTop + WorkAreaHeight + 2.dp
-private val RulerTicksTop = CacheBarTop + CacheBarHeight + 1.dp
 private val PillTop = RulerTicksTop
 private val PillHeight = 20.dp
 private val PillRadius = 4.dp
@@ -2815,21 +2805,7 @@ private fun DrawScope.drawBookmark(x: Float, outline: Path) {
 
 private fun DrawScope.drawWorkArea(view: TimelineView, time: TimeScale, left: Float) {
     val scene = view.state.scene
-    val color = Am.Accent
-    val startX = time.frameX(scene.workAreaStartFrame)
-    val endX = time.frameX(scene.workAreaEndFrame)
-    val clipLeft = left.coerceIn(0f, size.width)
-    clipRect(left = clipLeft, right = size.width, bottom = size.height) {
-        val top = WorkAreaTop.toPx()
-        val height = WorkAreaHeight.toPx()
-        val from = max(startX, clipLeft)
-        val to = min(endX, size.width)
-        if (to > from) drawRect(Am.Field.copy(alpha = 0.48f), Offset(from, top), Size(to - from, height))
-        val handle = minOf(8.dp.toPx(), ((endX - startX) / 2).coerceAtLeast(2.dp.toPx()))
-        val shape = CornerRadius(2.dp.toPx())
-        drawRoundRect(color, Offset(startX, top), Size(handle, height), shape)
-        drawRoundRect(color, Offset(endX - handle, top), Size(handle, height), shape)
-    }
+    drawWorkAreaBand(time.frameX(scene.workAreaStartFrame), time.frameX(scene.workAreaEndFrame), left, Am.Accent, Am.Field)
 }
 
 private fun DrawScope.drawCacheBar(state: EditorState, time: TimeScale, left: Float) {
@@ -2855,20 +2831,9 @@ private fun DrawScope.drawCacheBar(state: EditorState, time: TimeScale, left: Fl
 
 private fun DrawScope.drawRuler(time: TimeScale, lastFrame: Int, dpPerSecond: Float) {
     val fps = time.fps
-    val step = (1..fps).firstOrNull { fps % it == 0 && it * dpPerSecond / fps >= MIN_TICK_GAP_DP } ?: fps
     val firstSecond = floor(time.time(0f) / 1000f).toInt().coerceAtLeast(0)
     val lastSecond = minOf(floor(time.time(size.width) / 1000f).toInt(), lastFrame / fps)
-    for (second in firstSecond..lastSecond) for (i in 0 until fps step step) {
-        val frame = second * fps + i
-        if (frame > lastFrame) return
-        val height = when {
-            i == 0 -> TickSecond
-            i * 2 == fps -> TickHalfSecond
-            else -> TickShort
-        }
-        drawRect(Am.OnDarkDim.copy(alpha = if (i == 0 || i * 2 == fps) 0.78f else 0.58f),
-            Offset(time.frameX(frame), RulerTicksTop.toPx()), Size(TickWidth.toPx(), height.toPx()))
-    }
+    drawTimeTicks(fps, firstSecond, lastSecond, lastFrame, dpPerSecond, Am.OnDarkDim, frameX = time::frameX)
 }
 
 private fun DrawScope.drawRetimeMarks(scene: Scene, time: TimeScale) {

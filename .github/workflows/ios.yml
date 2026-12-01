@@ -10,12 +10,14 @@ on:
       - .github/workflows/ios.yml
       - shared/kotlin/app/absentmotion/ui/editor/ChromeIconVectors.kt
       - shared/kotlin/app/absentmotion/ui/editor/PlayBarLayout.kt
+      - shared/kotlin/app/absentmotion/ui/editor/TimelineRulerDrawing.kt
   pull_request:
     paths:
       - ios/**
       - .github/workflows/ios.yml
       - shared/kotlin/app/absentmotion/ui/editor/ChromeIconVectors.kt
       - shared/kotlin/app/absentmotion/ui/editor/PlayBarLayout.kt
+      - shared/kotlin/app/absentmotion/ui/editor/TimelineRulerDrawing.kt
 
 permissions:
   contents: read
@@ -29,8 +31,13 @@ jobs:
       - name: Test project files and timeline
         run: swift test --package-path ios
 
+      - name: Compile shared Compose sources
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          ./gradlew -p ios/compose compileCommonMainKotlinMetadata --no-daemon
+
   ios:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

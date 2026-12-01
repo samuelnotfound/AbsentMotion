@@ -16,7 +16,7 @@ Run these from the repository root to check the project model and compile the si
 
 ```sh
 swift test --package-path ios
-./gradlew -p ios/compose linkDebugFrameworkIosSimulatorArm64 linkReleaseFrameworkIosArm64
+./gradlew -p ios/compose linkDebugFrameworkIosSimulatorArm64 linkDebugFrameworkIosArm64 linkReleaseFrameworkIosArm64
 xcodebuild -project ios/AbsentMotion.xcodeproj -scheme AbsentMotion \
   -destination 'generic/platform=iOS Simulator' -configuration Debug \
   -derivedDataPath ios/build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
@@ -24,4 +24,4 @@ xcodebuild -project ios/AbsentMotion.xcodeproj -scheme AbsentMotion \
 
 The iOS workflow runs the model tests and compiles the simulator and device targets.
 
-This branch shares the Android playback bar layout and its original icons through Compose Multiplatform. Files handles project opening and saving. The playback bar uses the document’s undo history, the iOS pasteboard for transform values, and system haptics for work area trims. The timeline, layer inspector, and renderer still use the experimental iOS implementations.
+This branch shares the Android playback bar, its original icons, and the timeline ruler and work-area drawing through Compose Multiplatform. Files handles project opening and saving. The playback bar uses the document’s undo history, the iOS pasteboard for transform values, and system haptics for work area trims. The timeline layer rows, layer inspector, and renderer still use the experimental iOS implementations.

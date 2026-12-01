@@ -12,6 +12,8 @@ struct EditorView: View {
     @State private var playing = false
     @State private var inspector = false
     @State private var previewOptions = false
+    @State private var rulerDrag: RulerDrag?
+    @State private var draftWorkArea: Range<Int>?
     @State private var clipboardOptions = false
     @State private var editTitle = false
     @State private var title = ""
@@ -242,7 +244,7 @@ struct EditorView: View {
                         .accessibilityLabel("Playhead (timestamp)")
                     ruler(width: trackWidth)
                 }
-                .frame(height: 32)
+                .frame(height: 42)
                 Divider()
                 ZStack(alignment: .topLeading) {
                     ScrollView {
@@ -263,28 +265,35 @@ struct EditorView: View {
         }
     }
 
+    private enum RulerDrag {
+        case scrub, start, end
+    }
+
     private func ruler(width: CGFloat) -> some View {
-        Canvas { graphics, size in
-            let range = project.workArea
-            let start = x(range.lowerBound, width: width)
-            let end = x(range.upperBound, width: width)
-            graphics.fill(Path(CGRect(x: start, y: size.height - 6, width: max(1, end - start), height: 6)),
-                          with: .color(.accentColor.opacity(0.65)))
-            let units = max(1, Int(width / 30))
-            for index in 0...units {
-                let position = min(width - 1, width * CGFloat(index) / CGFloat(units))
-                let tick = CGRect(x: position, y: 2, width: 1, height: index.isMultiple(of: 4) ? 12 : 7)
-                graphics.fill(Path(tick), with: .color(.secondary))
-            }
-            let playhead = min(width - 1, x(currentFrame, width: width))
-            graphics.fill(Path(CGRect(x: playhead, y: 0, width: 1, height: size.height)), with: .color(.white))
+        ZStack(alignment: .leading) {
+            EditorRuler(fps: project.fps, lastFrame: project.lastFrame,
+                        workArea: draftWorkArea ?? project.workArea)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            Rectangle()
+                .fill(.white)
+                .frame(width: 1)
+                .offset(x: min(width - 1, x(currentFrame, width: width)))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
+        .background(Color(red: 28.0 / 255, green: 30.0 / 255, blue: 36.0 / 255))
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-            playing = false
-            let fraction = min(1, max(0, value.location.x / width))
-            frame = min(project.lastFrame, Int((fraction * CGFloat(project.lastFrame + 1)).rounded(.down)))
-        })
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { value in updateRulerDrag(value, width: width) }
+            .onEnded { _ in
+                if let draftWorkArea, draftWorkArea != project.workArea {
+                    document.project.setWorkArea(start: draftWorkArea.lowerBound, end: draftWorkArea.upperBound)
+                    UISelectionFeedbackGenerator().selectionChanged()
+                }
+                draftWorkArea = nil
+                rulerDrag = nil
+            })
         .accessibilityLabel("Scrub timeline")
         .accessibilityAdjustableAction { direction in
             playing = false
@@ -293,6 +302,33 @@ struct EditorView: View {
             case .decrement: frame = max(0, currentFrame - 1)
             @unknown default: break
             }
+        }
+    }
+
+    private func updateRulerDrag(_ value: DragGesture.Value, width: CGFloat) {
+        playing = false
+        let original = project.workArea
+        let count = project.lastFrame + 1
+        let fraction = min(1, max(0, value.location.x / width))
+        if rulerDrag == nil {
+            let from = x(original.lowerBound, width: width)
+            let to = x(original.upperBound, width: width)
+            let startDistance = abs(value.startLocation.x - from)
+            let endDistance = abs(value.startLocation.x - to)
+            if value.startLocation.y <= 17, min(startDistance, endDistance) <= 14 {
+                rulerDrag = startDistance <= endDistance ? .start : .end
+            } else {
+                rulerDrag = .scrub
+            }
+        }
+        let edge = Int((fraction * CGFloat(count)).rounded())
+        switch rulerDrag {
+        case .start:
+            draftWorkArea = min(edge, original.upperBound - 1)..<original.upperBound
+        case .end:
+            draftWorkArea = original.lowerBound..<max(original.lowerBound + 1, edge)
+        case .scrub, nil:
+            frame = min(project.lastFrame, Int((fraction * CGFloat(count)).rounded(.down)))
         }
     }
 
