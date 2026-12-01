@@ -561,7 +561,7 @@ object PreviewCache {
     }
 
     fun keyOf(state: EditorState, resources: Long = state.engine.mediaRevision.value) =
-        CacheKey(state.projectId, state.scene, state.settings.previewQuality.divisor, state.settings.androidEmoji,
+        CacheKey(state.projectId, state.scene, state.previewDivisor(), state.settings.androidEmoji,
             resources, state.settings.fullMotionBlur, state.groupPath, state.cameraMode)
 
     private fun openStore(context: Context, first: Int, width: Int, height: Int): FrameStore {

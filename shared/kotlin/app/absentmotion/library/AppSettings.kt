@@ -20,14 +20,17 @@ class AppSettings(private val context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val demoModeShown = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
 
-    private var previewQualityState by mutableStateOf(PreviewQuality.of(prefs.getString("previewQuality", null), prefs.getBoolean("lowQualityPreview", false)))
+    internal val lowRamDevice = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+    private var previewQualityState by mutableStateOf(PreviewQuality.of(
+        prefs.getString("previewQuality", null), prefs.getBoolean("lowQualityPreview", false),
+        autoByDefault = !app.absentmotion.platform.PlatformFeatures.desktop,
+    ))
     private var defaultLayerDurationState by mutableIntStateOf(prefs.getInt("defaultLayerDuration", 2))
     private var sortByState by mutableStateOf(prefs.getString("sortBy", "date")!!)
     private var audioResamplingState by mutableIntStateOf(prefs.getInt("audioResampling", 2))
     private var demoModeState by mutableStateOf(prefs.getBoolean("demoMode", false))
     private var loopingPlayState by mutableStateOf(prefs.getBoolean("loopingPlay", false))
-    private var playEveryFrameState by mutableStateOf(prefs.getBoolean("playEveryFrame",
-        context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true))
+    private var playEveryFrameState by mutableStateOf(prefs.getBoolean("playEveryFrame", lowRamDevice))
     private var countInState by mutableIntStateOf(prefs.getInt("playCountIn", 0).coerceIn(0, 3))
     private var overwriteRecordingState by mutableStateOf(prefs.getBoolean("overwriteRecording", false))
     private var askMobileDataState by mutableStateOf(prefs.getBoolean(app.absentmotion.platform.MobileData.KEY, true))
@@ -406,10 +409,27 @@ class AppSettings(private val context: Context) {
 }
 
 enum class PreviewQuality(val divisor: Int, @StringRes val label: Int) {
-    Full(1, R.string.settings_preview_full), Half(2, R.string.settings_preview_half), Quarter(4, R.string.settings_preview_quarter);
+    Full(1, R.string.settings_preview_full), Half(2, R.string.settings_preview_half), Quarter(4, R.string.settings_preview_quarter),
+    Auto(1, R.string.settings_preview_auto);
+
+    internal fun divisorFor(width: Int, height: Int, fit: Float, lowRam: Boolean): Int {
+        if (this != Auto) return divisor
+        val pixels = width.toLong() * height
+        val budget = if (lowRam) 540L * 960 else 720L * 1280
+        return when {
+            pixels > budget * 4 || fit > 0f && fit < 0.28f -> Quarter.divisor
+            pixels > budget || fit > 0f && fit < 0.56f -> Half.divisor
+            else -> Full.divisor
+        }
+    }
 
     companion object {
-        fun of(stored: String?, draft: Boolean): PreviewQuality = entries.firstOrNull { it.name == stored } ?: if (draft) Half else Full
+        fun of(stored: String?, draft: Boolean, autoByDefault: Boolean = false): PreviewQuality =
+            entries.firstOrNull { it.name == stored } ?: when {
+                draft -> Half
+                autoByDefault -> Auto
+                else -> Full
+            }
     }
 }
 

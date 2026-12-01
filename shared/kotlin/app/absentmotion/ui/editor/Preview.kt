@@ -163,7 +163,8 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val viewZoom = if (fixedView) 1f else state.canvasZoom
     val viewPan = if (fixedView) Offset.Zero else state.canvasPan
     val (scale, dx, dy) = previewFrame(size.width.toFloat(), size.height.toFloat(), with(LocalDensity.current) { reserveEnd.toPx() }, scene.width.toFloat(), scene.height.toFloat(), viewZoom, viewPan)
-    val divisor = state.settings.previewQuality.divisor
+    val fit = scale / viewZoom
+    val divisor = state.previewDivisor(fit)
     val quality = 1f / divisor
     val selection = if (MultiSelect.active) MultiSelect.rootIds.toList() else listOfNotNull(state.selectedId)
     val refPx = if (LocalWide.current) LocalDensity.current.density * PhoneWidth.value / 1080f else 0f
@@ -204,8 +205,9 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     SideEffect {
-        if (size.width > 0 && scale > 0f) {
-            PreviewCache.checkerCell = 25f * (if (refPx > 0f) refPx else size.width / 1080f) / (scale / viewZoom).coerceAtLeast(0.001f) / divisor
+        if (size.width > 0 && size.height > 0 && fit > 0f) {
+            state.previewFit = fit
+            PreviewCache.checkerCell = 25f * (if (refPx > 0f) refPx else size.width / 1080f) / fit.coerceAtLeast(0.001f) / divisor
         }
     }
     LaunchedEffect(state, context, lifecycle) {

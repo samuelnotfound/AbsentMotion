@@ -352,6 +352,10 @@ class EditorState(
     var eyedropper by mutableStateOf<((Int) -> Unit)?>(null)
 
     var previewSurface: Any? = null
+    internal var previewFit by mutableFloatStateOf(0f)
+    internal fun previewDivisor(fit: Float = previewFit): Int =
+        settings.previewQuality.divisorFor(scene.width, scene.height, fit, settings.lowRamDevice)
+
     var previewView: app.absentmotion.engine.PreviewView? = null
     internal var previewViewSerial = 0L
     internal var drawnCacheFrameAt = 0L

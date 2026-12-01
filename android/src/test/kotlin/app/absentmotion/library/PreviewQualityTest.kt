@@ -21,7 +21,18 @@ class PreviewQualityTest {
     }
 
     @Test fun eachChoiceDividesThePreviewResolution() {
-        assertEquals(listOf(1, 2, 4), PreviewQuality.entries.map { it.divisor })
+        assertEquals(listOf(1, 2, 4), listOf(PreviewQuality.Full, PreviewQuality.Half, PreviewQuality.Quarter).map { it.divisor })
         for (q in PreviewQuality.entries) assertEquals(q, PreviewQuality.of(q.name, draft = false))
+    }
+
+    @Test fun autoFitsTheViewerAndCapsPreviewPixelsWithoutChangingFixedChoices() {
+        val auto = PreviewQuality.of(null, draft = false, autoByDefault = true)
+        assertEquals(PreviewQuality.Auto, auto)
+        assertEquals(PreviewQuality.Full, PreviewQuality.of("Full", draft = false, autoByDefault = true))
+        assertEquals(1, auto.divisorFor(1280, 720, 0.8f, lowRam = false))
+        assertEquals(2, auto.divisorFor(1920, 1080, 0.5f, lowRam = false))
+        assertEquals(4, auto.divisorFor(3840, 2160, 0.5f, lowRam = false))
+        assertEquals(2, auto.divisorFor(1280, 720, 0.8f, lowRam = true))
+        assertEquals(1, PreviewQuality.Full.divisorFor(3840, 2160, 0.2f, lowRam = true))
     }
 }
