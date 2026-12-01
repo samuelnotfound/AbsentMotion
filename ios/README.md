@@ -10,15 +10,18 @@ The preview can differ from other platforms for projects that use 3D, custom sha
 
 ## Build
 
-Open `AbsentMotion.xcodeproj` in Xcode, choose the **AbsentMotion** scheme and run to an iOS simulator. To run on a physical device, select your development team under Signing & Capabilities and choose a bundle identifier your team can sign.
+Build the Compose framework with JDK 21 and Xcode 26.4 before opening `AbsentMotion.xcodeproj`. Choose the **AbsentMotion** scheme to run on an Apple silicon simulator. To run on a physical device, select your development team under Signing & Capabilities and choose a bundle identifier your team can sign.
 
 Run these from the repository root to check the project model and compile the simulator app.
 
 ```sh
 swift test --package-path ios
+./gradlew -p ios/compose linkDebugFrameworkIosSimulatorArm64 linkReleaseFrameworkIosArm64
 xcodebuild -project ios/AbsentMotion.xcodeproj -scheme AbsentMotion \
-  -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO build
+  -destination 'generic/platform=iOS Simulator' -configuration Debug \
+  -derivedDataPath ios/build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
 ```
 
-The iOS workflow runs the model tests and builds both the simulator app and the unsigned device target. Its download contains the simulator app.
+The iOS workflow runs the model tests and compiles the simulator and device targets.
+
+This branch shares the Android playback bar layout and its original icons through Compose Multiplatform. Files handles project opening and saving. The playback bar uses the document’s undo history, the iOS pasteboard for transform values, and system haptics for work area trims. The timeline, layer inspector, and renderer still use the experimental iOS implementations.

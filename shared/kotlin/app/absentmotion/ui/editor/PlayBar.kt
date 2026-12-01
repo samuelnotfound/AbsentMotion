@@ -1,9 +1,6 @@
 package app.absentmotion.ui.editor
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -30,25 +27,37 @@ import app.absentmotion.ui.tutorial.tutorialTarget
 @Composable
 fun PlayBar(state: EditorState, modifier: Modifier = Modifier, transportOnly: Boolean = false) {
     var menuOpen by remember { mutableStateOf(false) }
-    Row(modifier.background(TimelinePanelColor)) {
-        val cell = Modifier.weight(1f).fillMaxHeight()
-        if (!transportOnly) {
+    PlayBarLayout(
+        modifier = modifier,
+        background = TimelinePanelColor,
+        transportOnly = transportOnly,
+        undo = { cell ->
             BarButton(ChromeIcons.Undo, stringResource(R.string.play_undo), cell.tutorialTarget("undo"), enabled = state.canUndo) { state.undo() }
+        },
+        redo = { cell ->
             BarButton(ChromeIcons.Redo, stringResource(R.string.play_redo), cell.tutorialTarget("redo"), enabled = state.canRedo) { state.redo() }
-        }
-        BarButton(ChromeIcons.SkipBack, stringResource(R.string.play_skip_back), cell.tutorialTarget("skip_back"),
-            onLongClick = { state.trimWorkAreaToPlayhead(start = true) }, tint = Color.White) { state.skipBack() }
-        PlaybackControl(state, cell.tutorialTarget("play"))
-        BarButton(ChromeIcons.SkipForward, stringResource(R.string.play_skip_forward), cell.tutorialTarget("skip_forward"),
-            onLongClick = { state.trimWorkAreaToPlayhead(start = false) }, tint = Color.White) { state.skipForward() }
-        BarButton(ChromeIcons.CopyPaste, stringResource(R.string.play_copy_paste), cell) { menuOpen = true }
-        if (!transportOnly) Box(cell) {
-            BarButton(
-                if (state.previewPanelOpen) ChromeIcons.PreviewModeOpen else ChromeIcons.PreviewMode, stringResource(R.string.play_preview_mode), Modifier.fillMaxSize(),
-                iconSize = DpSize(24.dp, 36.dp),
-            ) { state.previewPanelOpen = !state.previewPanelOpen }
-            if (state.cameraMode && !state.previewPanelOpen) Icon(ChromeIcons.PreviewCamera, null, Modifier.align(Alignment.Center).size(20.dp, 37.dp), tint = Am.Accent)
-        }
-        Presence(menuOpen) { CopyPasteMenu(state) { menuOpen = false } }
-    }
+        },
+        previous = { cell ->
+            BarButton(ChromeIcons.SkipBack, stringResource(R.string.play_skip_back), cell.tutorialTarget("skip_back"),
+                onLongClick = { state.trimWorkAreaToPlayhead(start = true) }, tint = Color.White) { state.skipBack() }
+        },
+        playback = { cell -> PlaybackControl(state, cell.tutorialTarget("play")) },
+        next = { cell ->
+            BarButton(ChromeIcons.SkipForward, stringResource(R.string.play_skip_forward), cell.tutorialTarget("skip_forward"),
+                onLongClick = { state.trimWorkAreaToPlayhead(start = false) }, tint = Color.White) { state.skipForward() }
+        },
+        clipboard = { cell ->
+            BarButton(ChromeIcons.CopyPaste, stringResource(R.string.play_copy_paste), cell) { menuOpen = true }
+        },
+        preview = { cell ->
+            Box(cell) {
+                BarButton(
+                    if (state.previewPanelOpen) ChromeIcons.PreviewModeOpen else ChromeIcons.PreviewMode, stringResource(R.string.play_preview_mode), Modifier.fillMaxSize(),
+                    iconSize = DpSize(24.dp, 36.dp),
+                ) { state.previewPanelOpen = !state.previewPanelOpen }
+                if (state.cameraMode && !state.previewPanelOpen) Icon(ChromeIcons.PreviewCamera, null, Modifier.align(Alignment.Center).size(20.dp, 37.dp), tint = Am.Accent)
+            }
+        },
+        popup = { Presence(menuOpen) { CopyPasteMenu(state) { menuOpen = false } } },
+    )
 }

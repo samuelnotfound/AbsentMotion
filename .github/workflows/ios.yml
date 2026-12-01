@@ -4,14 +4,18 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - feature/ios-port
+      - feature/ios-android-ui
     paths:
       - ios/**
       - .github/workflows/ios.yml
+      - shared/kotlin/app/absentmotion/ui/editor/ChromeIconVectors.kt
+      - shared/kotlin/app/absentmotion/ui/editor/PlayBarLayout.kt
   pull_request:
     paths:
       - ios/**
       - .github/workflows/ios.yml
+      - shared/kotlin/app/absentmotion/ui/editor/ChromeIconVectors.kt
+      - shared/kotlin/app/absentmotion/ui/editor/PlayBarLayout.kt
 
 permissions:
   contents: read
@@ -26,31 +30,25 @@ jobs:
         run: swift test --package-path ios
 
   ios:
-    runs-on: macos-15
-    timeout-minutes: 20
+    runs-on: macos-26
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Select Xcode
         run: |
-          sudo xcode-select --switch /Applications/Xcode_16.4.app
+          sudo xcode-select --switch /Applications/Xcode_26.4.app
           xcodebuild -version
+      - name: Build shared Compose framework
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_arm64"
+          ./gradlew -p ios/compose linkDebugFrameworkIosSimulatorArm64 linkReleaseFrameworkIosArm64 --no-daemon
       - name: Build for iOS Simulator
         run: |
           xcodebuild -project ios/AbsentMotion.xcodeproj -scheme AbsentMotion \
             -destination 'generic/platform=iOS Simulator' -configuration Debug \
-            -derivedDataPath "${RUNNER_TEMP}/am-ios-simulator" CODE_SIGNING_ALLOWED=NO build
+            -derivedDataPath "${RUNNER_TEMP}/am-ios-simulator" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
       - name: Build for iPhone and iPad
         run: |
           xcodebuild -project ios/AbsentMotion.xcodeproj -scheme AbsentMotion \
             -destination 'generic/platform=iOS' -configuration Release \
             -derivedDataPath "${RUNNER_TEMP}/am-ios-device" CODE_SIGNING_ALLOWED=NO build
-      - name: Package the simulator app
-        run: |
-          ditto -c -k --keepParent \
-            "${RUNNER_TEMP}/am-ios-simulator/Build/Products/Debug-iphonesimulator/AbsentMotion.app" \
-            "${RUNNER_TEMP}/AbsentMotion-iOS-Simulator.zip"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: AbsentMotion-iOS-Simulator
-          path: ${{ runner.temp }}/AbsentMotion-iOS-Simulator.zip
-          if-no-files-found: error

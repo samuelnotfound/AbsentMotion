@@ -742,6 +742,13 @@ inspected for a `META-INF/NOTICE` file.
 - URL: https://github.com/JetBrains/java-annotations
 - Used in: the app.
 
+### iOS app
+
+- Compose Multiplatform 1.10.3 and Kotlin/Native 2.4.21, with their Compose and Skiko dependencies described above.
+- Licence: Apache-2.0 for Kotlin and Compose. Skiko bundles Skia under the BSD-3-Clause licence (section 1).
+- URL: https://github.com/JetBrains/compose-multiplatform, https://github.com/JetBrains/kotlin, https://github.com/JetBrains/skiko
+- Used in: the iOS framework that shares the Android playback bar.
+
 ### Desktop app (macOS, Windows and Linux)
 
 The desktop apps (`pc/`) bundle the Java runtime and the jars below in the app folder (`AbsentMotion.app/Contents/app` on

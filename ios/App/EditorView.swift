@@ -1,5 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
+import AbsentMotionCompose
 
 struct EditorView: View {
     @Binding var document: SceneDocument
@@ -9,6 +11,8 @@ struct EditorView: View {
     @State private var expanded: Set<[Int]> = []
     @State private var playing = false
     @State private var inspector = false
+    @State private var previewOptions = false
+    @State private var clipboardOptions = false
     @State private var editTitle = false
     @State private var title = ""
     @State private var importingImage = false
@@ -18,6 +22,7 @@ struct EditorView: View {
     @State private var exportedVideo: ExportedVideo?
     @State private var dragOrigin: [Double]?
     @Environment(\.scenePhase) private var phase
+    @Environment(\.undoManager) private var undoManager
 
     private var project: Project { document.project }
     private var currentLayer: ProjectLayer? { selected.flatMap(project.layer) }
@@ -86,6 +91,18 @@ struct EditorView: View {
                     .presentationDetents([.medium, .large])
             }
         }
+        .confirmationDialog("Clipboard", isPresented: $clipboardOptions) {
+            Button("Copy Transform") { copyTransform() }.disabled(currentLayer == nil)
+            Button("Paste Transform") { pasteTransform() }.disabled(currentLayer == nil || currentLayer?.locked == true)
+        }
+        .confirmationDialog("Preview Options", isPresented: $previewOptions) {
+            Button("Layer Controls") { inspector = true }.disabled(currentLayer == nil)
+            Button("Set Work Area Start") { trimWorkArea(start: true) }
+            Button("Set Work Area End") { trimWorkArea(start: false) }
+            Button("Reset Work Area") {
+                document.project.setWorkArea(start: 0, end: project.lastFrame + 1)
+            }
+        }
         .alert("Rename Project", isPresented: $editTitle) {
             TextField("Name", text: $title)
             Button("Cancel", role: .cancel) {}
@@ -141,47 +158,75 @@ struct EditorView: View {
     }
 
     private var transport: some View {
-        HStack(spacing: 4) {
-            Button { jump(forward: false) } label: {
-                Label("Previous Marker", systemImage: "backward.end")
-            }
-            Button {
-                if project.lastFrame > 0 { playing.toggle() }
-            } label: {
-                Label(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill")
-            }
-            Button { jump(forward: true) } label: {
-                Label("Next Marker", systemImage: "forward.end")
-            }
-            Text(timestamp)
-                .monospacedDigit()
-                .font(.footnote)
-                .frame(maxWidth: .infinity)
-                .accessibilityLabel("Playhead \(timestamp)")
-            Menu {
-                Button("Set Work Area Start") {
-                    document.project.setWorkArea(start: currentFrame, end: project.workArea.upperBound)
-                }
-                Button("Set Work Area End") {
-                    document.project.setWorkArea(start: min(project.workArea.lowerBound, currentFrame), end: currentFrame + 1)
-                }
-                Button("Reset Work Area") {
-                    document.project.setWorkArea(start: 0, end: project.lastFrame + 1)
-                }
-            } label: {
-                Label("Work Area", systemImage: "timeline.selection")
-            }
-            Button {
-                playing = false
-                inspector = true
-            } label: {
-                Label("Layer Controls", systemImage: "slider.horizontal.3")
-            }
-            .disabled(selected == nil)
+        EditorPlayBar(playing: playing, canUndo: undoManager?.canUndo == true, canRedo: undoManager?.canRedo == true,
+                      onAction: transportAction)
+            .frame(height: 46)
+    }
+
+    private func transportAction(_ action: PlayBarAction) {
+        switch action {
+        case .undo:
+            playing = false
+            undoManager?.undo()
+            if currentLayer == nil { selected = nil }
+        case .redo:
+            playing = false
+            undoManager?.redo()
+            if currentLayer == nil { selected = nil }
+        case .previous: jump(forward: false)
+        case .playback:
+            if project.lastFrame > 0 { playing.toggle() }
+        case .next: jump(forward: true)
+        case .workStart: trimWorkArea(start: true)
+        case .workEnd: trimWorkArea(start: false)
+        case .clipboard:
+            playing = false
+            clipboardOptions = true
+        case .preview:
+            playing = false
+            previewOptions = true
+        default: break
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(TransportButton())
-        .padding(.horizontal, 6)
+    }
+
+    private func trimWorkArea(start: Bool) {
+        playing = false
+        let original = project.workArea
+        if start {
+            document.project.setWorkArea(start: currentFrame, end: original.upperBound)
+        } else {
+            document.project.setWorkArea(start: min(original.lowerBound, currentFrame), end: currentFrame + 1)
+        }
+        if original != project.workArea { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    private static let transformClipboardType = "app.absentmotion.layer-transform"
+
+    private func copyTransform() {
+        guard let layer = currentLayer else { return }
+        let time = project.localTime(for: layer.id, at: project.start(of: currentFrame))
+        let values = Dictionary(uniqueKeysWithValues: TransformProperty.allCases.map {
+            ($0.rawValue, layer.values($0, at: time))
+        })
+        guard let data = try? JSONEncoder().encode(values) else { return }
+        UIPasteboard.general.setData(data, forPasteboardType: Self.transformClipboardType)
+    }
+
+    private func pasteTransform() {
+        guard let layer = currentLayer, !layer.locked,
+              let data = UIPasteboard.general.data(forPasteboardType: Self.transformClipboardType),
+              data.count <= 4096,
+              let values = try? JSONDecoder().decode([String: [Double]].self, from: data) else {
+            message = "Copy a layer transform before pasting."
+            return
+        }
+        var updated = project
+        for property in TransformProperty.allCases {
+            if let values = values[property.rawValue] {
+                updated.setTransform(layer.id, property: property, values: values, frame: currentFrame, forceKey: false)
+            }
+        }
+        document.project = updated
     }
 
     private var timeline: some View {
@@ -191,7 +236,10 @@ struct EditorView: View {
             let rows = visibleRows
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    Text("Layers").font(.caption).frame(width: sidebar, alignment: .leading)
+                    Text(timestamp)
+                        .font(.caption.monospacedDigit())
+                        .frame(width: sidebar, alignment: .leading)
+                        .accessibilityLabel("Playhead (timestamp)")
                     ruler(width: trackWidth)
                 }
                 .frame(height: 32)
@@ -439,14 +487,5 @@ struct EditorView: View {
         let url: URL
         let title: String
         var id: URL { url }
-    }
-
-    private struct TransportButton: ButtonStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .frame(minWidth: 38, minHeight: 44)
-                .contentShape(Rectangle())
-                .opacity(configuration.isPressed ? 0.55 : 1)
-        }
     }
 }
