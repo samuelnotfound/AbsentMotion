@@ -1,0 +1,393 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct EditorView: View {
+    @Binding var document: SceneDocument
+    @StateObject private var media = ProjectMedia()
+    @State private var frame = 0
+    @State private var selected: [Int]?
+    @State private var expanded: Set<[Int]> = []
+    @State private var playing = false
+    @State private var inspector = false
+    @State private var editTitle = false
+    @State private var title = ""
+    @State private var importingImage = false
+    @State private var relinkingURI: String?
+    @State private var message: String?
+    @State private var dragOrigin: [Double]?
+    @Environment(\.scenePhase) private var phase
+
+    private var project: Project { document.project }
+    private var currentLayer: ProjectLayer? { selected.flatMap(project.layer) }
+    private var currentFrame: Int { min(frame, project.lastFrame) }
+    private var mediaVersion: Int { media.revision }
+
+    var body: some View {
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                preview
+                    .frame(height: max(100, geometry.size.height * 0.52))
+                transport
+                Divider()
+                timeline
+            }
+        }
+        .background(Color(red: 0.10, green: 0.11, blue: 0.14))
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { title = project.title; editTitle = true } label: {
+                    Label("Rename Project", systemImage: "pencil")
+                }
+                Menu {
+                    Button("Rectangle", systemImage: "rectangle") { insert(.rectangle) }
+                    Button("Circle", systemImage: "circle") { insert(.circle) }
+                    Button("Text", systemImage: "textformat") { insert(.text) }
+                    Button("Image", systemImage: "photo") { openImage() }
+                    if let uri = currentLayer?.media {
+                        Button("Relink Selected Image", systemImage: "link") { openImage(relinking: uri) }
+                    }
+                } label: {
+                    Label("Add Layer", systemImage: "plus")
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .tint(Color(red: 1, green: 0.58, blue: 0.43))
+        .task(id: playing) {
+            if playing { await playback() }
+        }
+        .onChange(of: phase) { _, next in
+            if next != .active { playing = false }
+        }
+        .sheet(isPresented: $inspector) {
+            if let selected {
+                LayerInspector(project: $document.project, layerID: selected, frame: currentFrame)
+                    .presentationDetents([.medium, .large])
+            }
+        }
+        .alert("Rename Project", isPresented: $editTitle) {
+            TextField("Name", text: $title)
+            Button("Cancel", role: .cancel) {}
+            Button("Rename") {
+                let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty { document.project.root["title"] = name }
+            }
+        }
+        .alert("AbsentMotion", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK") { message = nil }
+        } message: {
+            Text(message ?? "")
+        }
+        .fileImporter(isPresented: $importingImage, allowedContentTypes: [.image]) { result in
+            importImage(result)
+        }
+    }
+
+    private var preview: some View {
+        GeometryReader { geometry in
+            let snapshot = project
+            let activeFrame = currentFrame
+            let selection = selected
+            let _ = mediaVersion
+            Canvas { graphics, size in
+                graphics.withCGContext { context in
+                    SceneRenderer.draw(snapshot, frame: activeFrame, in: context,
+                                       bounds: CGRect(origin: .zero, size: size),
+                                       image: { media.image($0) }, selected: selection)
+                }
+            }
+            .background(.black)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 5).onChanged { drag in
+                moveLayer(drag.translation, in: geometry.size)
+            }.onEnded { _ in dragOrigin = nil })
+            .accessibilityLabel("Project preview")
+            .overlay(alignment: .topTrailing) {
+                if project.layers.contains(where: \.unsupported) {
+                    Button {
+                        message = "This project contains layers or effects the iOS preview can’t fully render. Their settings are kept in the XML."
+                    } label: {
+                        Image(systemName: "exclamationmark.triangle")
+                            .padding(8)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .accessibilityLabel("Preview compatibility")
+                    .padding(8)
+                }
+            }
+        }
+    }
+
+    private var transport: some View {
+        HStack(spacing: 4) {
+            Button { jump(forward: false) } label: {
+                Label("Previous Marker", systemImage: "backward.end")
+            }
+            Button {
+                if project.lastFrame > 0 { playing.toggle() }
+            } label: {
+                Label(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill")
+            }
+            Button { jump(forward: true) } label: {
+                Label("Next Marker", systemImage: "forward.end")
+            }
+            Text(timestamp)
+                .monospacedDigit()
+                .font(.footnote)
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("Playhead \(timestamp)")
+            Menu {
+                Button("Set Work Area Start") {
+                    document.project.setWorkArea(start: currentFrame, end: project.workArea.upperBound)
+                }
+                Button("Set Work Area End") {
+                    document.project.setWorkArea(start: min(project.workArea.lowerBound, currentFrame), end: currentFrame + 1)
+                }
+                Button("Reset Work Area") {
+                    document.project.setWorkArea(start: 0, end: project.lastFrame + 1)
+                }
+            } label: {
+                Label("Work Area", systemImage: "timeline.selection")
+            }
+            Button {
+                playing = false
+                inspector = true
+            } label: {
+                Label("Layer Controls", systemImage: "slider.horizontal.3")
+            }
+            .disabled(selected == nil)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(TransportButton())
+        .padding(.horizontal, 6)
+    }
+
+    private var timeline: some View {
+        GeometryReader { geometry in
+            let sidebar = min(130, max(88, geometry.size.width * 0.30))
+            let trackWidth = max(1, geometry.size.width - sidebar)
+            let rows = visibleRows
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Text("Layers").font(.caption).frame(width: sidebar, alignment: .leading)
+                    ruler(width: trackWidth)
+                }
+                .frame(height: 32)
+                Divider()
+                ZStack(alignment: .topLeading) {
+                    ScrollView {
+                        LazyVStack(spacing: 1) {
+                            ForEach(rows) { layer in
+                                layerRow(layer, sidebar: sidebar, trackWidth: trackWidth)
+                            }
+                        }
+                    }
+                    Rectangle()
+                        .fill(Color.white.opacity(0.85))
+                        .frame(width: 1)
+                        .offset(x: min(geometry.size.width - 1, sidebar + x(currentFrame, width: trackWidth)))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+    }
+
+    private func ruler(width: CGFloat) -> some View {
+        Canvas { graphics, size in
+            let range = project.workArea
+            let start = x(range.lowerBound, width: width)
+            let end = x(range.upperBound, width: width)
+            graphics.fill(Path(CGRect(x: start, y: size.height - 6, width: max(1, end - start), height: 6)),
+                          with: .color(.accentColor.opacity(0.65)))
+            let units = max(1, Int(width / 30))
+            for index in 0...units {
+                let position = min(width - 1, width * CGFloat(index) / CGFloat(units))
+                let tick = CGRect(x: position, y: 2, width: 1, height: index.isMultiple(of: 4) ? 12 : 7)
+                graphics.fill(Path(tick), with: .color(.secondary))
+            }
+            let playhead = min(width - 1, x(currentFrame, width: width))
+            graphics.fill(Path(CGRect(x: playhead, y: 0, width: 1, height: size.height)), with: .color(.white))
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+            playing = false
+            let fraction = min(1, max(0, value.location.x / width))
+            frame = min(project.lastFrame, Int((fraction * CGFloat(project.lastFrame + 1)).rounded(.down)))
+        })
+        .accessibilityLabel("Scrub timeline")
+        .accessibilityAdjustableAction { direction in
+            playing = false
+            switch direction {
+            case .increment: frame = min(project.lastFrame, currentFrame + 1)
+            case .decrement: frame = max(0, currentFrame - 1)
+            @unknown default: break
+            }
+        }
+    }
+
+    private func layerRow(_ layer: ProjectLayer, sidebar: CGFloat, trackWidth: CGFloat) -> some View {
+        let parentOffset = -project.localTime(for: layer.id, at: 0)
+        let left = x(project.frame(at: layer.start + parentOffset), width: trackWidth)
+        let right = x(project.frame(at: layer.end + parentOffset) + 1, width: trackWidth)
+        let active = selected == layer.id
+        let tint: Color = layer.kind == "embedScene" ? .orange : layer.kind == "nullobj" ? .gray : .teal
+        return HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                if layer.kind == "embedScene" {
+                    Button {
+                        if expanded.contains(layer.id) { expanded.remove(layer.id) } else { expanded.insert(layer.id) }
+                    } label: {
+                        Image(systemName: expanded.contains(layer.id) ? "chevron.down" : "chevron.right")
+                            .frame(width: 22, height: 34)
+                    }
+                    .accessibilityLabel(expanded.contains(layer.id) ? "Collapse Group" : "Expand Group")
+                }
+                Button {
+                    document.project.update(layer.id) { $0["hidden"] = layer.hidden ? nil : "true" }
+                } label: {
+                    Image(systemName: layer.hidden ? "eye.slash" : "eye")
+                        .frame(width: 27, height: 36)
+                }
+                .accessibilityLabel(layer.hidden ? "Show Layer" : "Hide Layer")
+                Button {
+                    select(layer.id)
+                } label: {
+                    Text(layer.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+            .font(.caption)
+            .buttonStyle(.plain)
+            .padding(.leading, min(24, CGFloat(layer.id.count - 1) * 8))
+            .frame(width: sidebar, alignment: .leading)
+            ZStack(alignment: .leading) {
+                Button {
+                    select(layer.id)
+                } label: {
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(tint.opacity(layer.hidden ? 0.25 : 0.8))
+                        .overlay {
+                            if active { RoundedRectangle(cornerRadius: 3).strokeBorder(.white, lineWidth: 1) }
+                        }
+                        .frame(width: max(1, right - left), height: 24)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(layer.title)
+                .offset(x: left)
+                ForEach(Array(Set(layer.keyTimes)).sorted(), id: \.self) { key in
+                    let keyFrame = project.frame(at: key + parentOffset)
+                    if key + parentOffset >= 0, keyFrame <= project.lastFrame {
+                        Rectangle()
+                            .fill(active ? .white : .white.opacity(0.45))
+                            .frame(width: 6, height: 6)
+                            .rotationEffect(.degrees(45))
+                            .offset(x: x(keyFrame, width: trackWidth) - 3)
+                    }
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .frame(width: trackWidth, height: 37, alignment: .leading)
+            .clipped()
+        }
+        .background(active ? Color.white.opacity(0.09) : .clear)
+    }
+
+    private var visibleRows: [ProjectLayer] {
+        func rows(_ layers: [ProjectLayer]) -> [ProjectLayer] {
+            layers.reversed().flatMap { layer in
+                expanded.contains(layer.id) ? [layer] + rows(layer.children) : [layer]
+            }
+        }
+        return rows(project.layers)
+    }
+
+    private var timestamp: String {
+        let milliseconds = project.start(of: currentFrame)
+        return String(format: "%02d:%02d.%03d", milliseconds / 60_000, milliseconds / 1000 % 60, milliseconds % 1000)
+    }
+
+    private func x(_ frame: Int, width: CGFloat) -> CGFloat {
+        width * CGFloat(min(project.lastFrame + 1, max(0, frame))) / CGFloat(project.lastFrame + 1)
+    }
+
+    private func select(_ id: [Int]) {
+        playing = false
+        selected = id
+    }
+
+    private func jump(forward: Bool) {
+        playing = false
+        let range = project.workArea
+        var markers = project.bookmarks + [0, project.lastFrame, range.lowerBound, range.upperBound - 1]
+        if let layer = currentLayer {
+            let offset = -project.localTime(for: layer.id, at: 0)
+            markers += ([layer.start, layer.end] + layer.keyTimes).map { project.frame(at: $0 + offset) }
+        }
+        let candidates = markers.filter { (0...project.lastFrame).contains($0) }
+        frame = forward ? candidates.filter { $0 > currentFrame }.min() ?? currentFrame
+            : candidates.filter { $0 < currentFrame }.max() ?? currentFrame
+    }
+
+    private func playback() async {
+        let range = project.workArea
+        let fps = project.fps
+        let first = range.contains(currentFrame) ? currentFrame : range.lowerBound
+        let start = ContinuousClock.now
+        while !Task.isCancelled {
+            let elapsed = start.duration(to: .now).components
+            let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+            frame = range.lowerBound + (first - range.lowerBound + Int(seconds * Double(fps))) % range.count
+            do { try await Task.sleep(for: .milliseconds(8)) } catch { return }
+        }
+    }
+
+    private func moveLayer(_ delta: CGSize, in size: CGSize) {
+        guard let currentLayer, !currentLayer.locked, currentLayer.id.count == 1 else { return }
+        playing = false
+        let time = project.start(of: currentFrame)
+        let values = dragOrigin ?? currentLayer.values(.location, at: time)
+        dragOrigin = values
+        let zoom = min(size.width / CGFloat(project.width), size.height / CGFloat(project.height))
+        guard zoom > 0 else { return }
+        document.project.setTransform(currentLayer.id, property: .location,
+                                      values: [values[0] + delta.width / zoom, values[1] + delta.height / zoom, values[2]],
+                                      frame: currentFrame, forceKey: false)
+    }
+
+    private func insert(_ kind: LayerKind, imageURI: String? = nil) {
+        playing = false
+        selected = document.project.addLayer(kind, at: currentFrame, imageURI: imageURI)
+    }
+
+    private func openImage(relinking uri: String? = nil) {
+        playing = false
+        relinkingURI = uri
+        importingImage = true
+    }
+
+    private func importImage(_ result: Result<URL, Error>) {
+        defer { relinkingURI = nil }
+        do {
+            let url = try result.get()
+            let uri = relinkingURI ?? "absentmotion-ios://\(UUID().uuidString)"
+            let image = try media.importImage(from: url, as: uri)
+            if relinkingURI == nil {
+                document.project.addMedia(uri: uri, filename: url.lastPathComponent, width: image.width, height: image.height)
+                insert(.image, imageURI: uri)
+            }
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private struct TransportButton: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .frame(minWidth: 38, minHeight: 44)
+                .contentShape(Rectangle())
+                .opacity(configuration.isPressed ? 0.55 : 1)
+        }
+    }
+}

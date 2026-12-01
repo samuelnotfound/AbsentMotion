@@ -1,0 +1,105 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		000000000000000000000020 /* Model/ProjectXML.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Model/ProjectXML.swift"; sourceTree = "<group>"; };
+		000000000000000000000040 /* Model/ProjectXML.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000020; };
+		000000000000000000000021 /* Model/Animation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Model/Animation.swift"; sourceTree = "<group>"; };
+		000000000000000000000041 /* Model/Animation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000021; };
+		000000000000000000000022 /* Model/Project.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Model/Project.swift"; sourceTree = "<group>"; };
+		000000000000000000000042 /* Model/Project.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000022; };
+		000000000000000000000023 /* App/AbsentMotionApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AbsentMotionApp.swift"; sourceTree = "<group>"; };
+		000000000000000000000043 /* App/AbsentMotionApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000023; };
+		000000000000000000000024 /* App/SceneDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/SceneDocument.swift"; sourceTree = "<group>"; };
+		000000000000000000000044 /* App/SceneDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000024; };
+		000000000000000000000025 /* App/SceneRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/SceneRenderer.swift"; sourceTree = "<group>"; };
+		000000000000000000000045 /* App/SceneRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000025; };
+		000000000000000000000026 /* App/EditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/EditorView.swift"; sourceTree = "<group>"; };
+		000000000000000000000046 /* App/EditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000026; };
+		000000000000000000000027 /* App/LayerInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/LayerInspector.swift"; sourceTree = "<group>"; };
+		000000000000000000000047 /* App/LayerInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000027; };
+		000000000000000000000006 /* AbsentMotion.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = AbsentMotion.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000002 = {
+			isa = PBXGroup;
+			children = (000000000000000000000020, 000000000000000000000021, 000000000000000000000022, 000000000000000000000023, 000000000000000000000024, 000000000000000000000025, 000000000000000000000026, 000000000000000000000027, 000000000000000000000003);
+			sourceTree = "<group>";
+		};
+		000000000000000000000003 = {isa = PBXGroup; children = (000000000000000000000006,); name = Products; sourceTree = "<group>"; };
+		000000000000000000000004 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (000000000000000000000040, 000000000000000000000041, 000000000000000000000042, 000000000000000000000043, 000000000000000000000044, 000000000000000000000045, 000000000000000000000046, 000000000000000000000047,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000005 /* AbsentMotion */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 00000000000000000000000C;
+			buildPhases = (000000000000000000000004,);
+			buildRules = ();
+			dependencies = ();
+			name = AbsentMotion;
+			productName = AbsentMotion;
+			productReference = 000000000000000000000006;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {LastSwiftUpdateCheck = 1640; LastUpgradeCheck = 1640; };
+			buildConfigurationList = 000000000000000000000009;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = 000000000000000000000002;
+			productRefGroup = 000000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (000000000000000000000005,);
+		};
+		000000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = {SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES; }; name = Debug; };
+		000000000000000000000008 = {isa = XCBuildConfiguration; buildSettings = {SWIFT_COMPILATION_MODE = wholemodule; }; name = Release; };
+		000000000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (000000000000000000000007, 000000000000000000000008,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		00000000000000000000000A = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.absentmotion.ios;
+				PRODUCT_NAME = AbsentMotion;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		00000000000000000000000B = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.absentmotion.ios;
+				PRODUCT_NAME = AbsentMotion;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		00000000000000000000000C = {isa = XCConfigurationList; buildConfigurations = (00000000000000000000000A, 00000000000000000000000B,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+	};
+	rootObject = 000000000000000000000001;
+}

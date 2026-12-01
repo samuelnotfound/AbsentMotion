@@ -1,0 +1,50 @@
+name: iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/ios-port
+    paths:
+      - ios/**
+      - .github/workflows/ios.yml
+  pull_request:
+    paths:
+      - ios/**
+      - .github/workflows/ios.yml
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Select Xcode
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_16.4.app
+          xcodebuild -version
+      - name: Test project files and timeline
+        run: swift test --package-path ios
+      - name: Build for iOS Simulator
+        run: |
+          xcodebuild -project ios/AbsentMotion.xcodeproj -scheme AbsentMotion \
+            -destination 'generic/platform=iOS Simulator' -configuration Debug \
+            -derivedDataPath "${RUNNER_TEMP}/am-ios-simulator" CODE_SIGNING_ALLOWED=NO build
+      - name: Build for iPhone and iPad
+        run: |
+          xcodebuild -project ios/AbsentMotion.xcodeproj -scheme AbsentMotion \
+            -destination 'generic/platform=iOS' -configuration Release \
+            -derivedDataPath "${RUNNER_TEMP}/am-ios-device" CODE_SIGNING_ALLOWED=NO build
+      - name: Package the simulator app
+        run: |
+          ditto -c -k --keepParent \
+            "${RUNNER_TEMP}/am-ios-simulator/Build/Products/Debug-iphonesimulator/AbsentMotion.app" \
+            "${RUNNER_TEMP}/AbsentMotion-iOS-Simulator.zip"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: AbsentMotion-iOS-Simulator
+          path: ${{ runner.temp }}/AbsentMotion-iOS-Simulator.zip
+          if-no-files-found: error
