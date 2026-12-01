@@ -62,12 +62,7 @@ class AudioEngine(context: Context) {
         }
     }
 
-    fun play(startMs: Double): Boolean = play(startMs, null)
-
-    internal fun playFrames(start: Int, fps: Int, speed: Int): FrameAudio? =
-        FrameAudio(start, fps, speed / 4.0).takeIf { play(it.startMs, it) }
-
-    private fun play(startMs: Double, frames: FrameAudio?): Boolean {
+    fun play(startMs: Double): Boolean {
         val previous = session
         previous?.halt()
         if (closed || !clips.audibleAfter(startMs, sounds::get)) { session = null; return false }
@@ -75,7 +70,7 @@ class AudioEngine(context: Context) {
         main.removeCallbacks(releaseIdle)
         releasing = false
         synchronized(streams) { streams.dropFailed() }
-        session = Session(startMs, previous, frames).also { it.start() }
+        session = Session(startMs, previous).also { it.start() }
         return true
     }
 
@@ -114,9 +109,7 @@ class AudioEngine(context: Context) {
 
     private fun closeOutput() = output.close()
 
-    private inner class Session(
-        val startMs: Double, @Volatile private var previous: Session?, private val frames: FrameAudio?,
-    ) : Thread("am-audio-mixer") {
+    private inner class Session(val startMs: Double, @Volatile private var previous: Session?) : Thread("am-audio-mixer") {
         @Volatile var stopRequested = false
         val rate = DeskOutput.nativeRate
         val clock = DeskClock(startMs, rate).apply { submittedFrames = 0 }
@@ -128,7 +121,6 @@ class AudioEngine(context: Context) {
         fun halt() {
             clock.stop(System.nanoTime())
             stopRequested = true
-            frames?.stop()
             output.stop()
         }
 
@@ -145,15 +137,6 @@ class AudioEngine(context: Context) {
                 val out = FloatArray(BLOCK * 2)
                 var written = 0L
                 clock.base = output.written
-                if (frames != null) {
-                    val base = output.written
-                    frames.stream(rate, BLOCK, position = { output.position() - base }, idle = { mix.master(0f, 0f) }) { timeMs, count ->
-                        keepStreams(timeMs)
-                        mixBlock(out, timeMs, count)
-                        !stopRequested && output.write(out, count)
-                    }
-                    return
-                }
                 repeat(PRIME) {
                     if (stopRequested) return
                     mixBlock(out, startMs + written * 1000.0 / rate)
@@ -176,7 +159,6 @@ class AudioEngine(context: Context) {
             } catch (e: Exception) {
                 if (stopRequested) return
                 Log.w("AMAudio", "Audio stream failed", e)
-                frames?.stop()
                 clock.failed = true
                 if (clock.wallStart == 0L) clock.wallStart = System.nanoTime()
                 output.close()
@@ -205,9 +187,9 @@ class AudioEngine(context: Context) {
             synchronized(streams) { streams.values.forEach { it.restart() } }
         }
 
-        private fun mixBlock(out: FloatArray, t0: Double, count: Int = BLOCK) {
-            mixStreams(clips, out, count, t0, rate, quality, rack, frames?.speed ?: 1.0, ::stream)
-            limiter.process(out, count)
+        private fun mixBlock(out: FloatArray, t0: Double) {
+            mixStreams(clips, out, BLOCK, t0, rate, quality, rack, ::stream)
+            limiter.process(out, BLOCK)
             mix.master(limiter.left, limiter.right)
         }
     }

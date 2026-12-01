@@ -317,7 +317,7 @@ private fun Playback(state: EditorState) {
             var audible = allowAudio && audio?.play(startMs.toDouble()) == true
             if (!audible) {
                 state.frameAccuratePlayback = true
-                if (!state.playFramesInOrder(context, workStart until workEnd, speed, syncAudio = !allowAudio)) {
+                if (!state.playFramesInOrder(context, workStart until workEnd, speed)) {
                     android.widget.Toast.makeText(context, context.getString(R.string.preview_cache_failed), android.widget.Toast.LENGTH_LONG).show()
                 }
                 return@LaunchedEffect
@@ -383,27 +383,19 @@ private fun EditorState.requestCachedPlaybackFrame(frame: Int) {
     if (PreviewCache.covers(frame) && cacheMatches(this, engine.mediaRevision.value)) player.want(frame, 1, around = false)
 }
 
-private suspend fun EditorState.playFramesInOrder(context: Context, range: IntRange, speed: Int, syncAudio: Boolean): Boolean {
-    val fps = scene.fps
-    val pacing = FramePlaybackPacing(fps, speed)
-    val audio = engine.audio.takeIf { syncAudio }
+private suspend fun EditorState.playFramesInOrder(context: Context, range: IntRange, speed: Int): Boolean {
+    val pacing = FramePlaybackPacing(scene.fps, speed)
     var current = frame
     requestCachedPlaybackFrame(current)
-    var sound = audio?.playFrames(current, fps, speed)
     var requestedAt = withFrameNanos { it }
     var cacheRetryAt = requestedAt
     pacing.reset(requestedAt)
     while (playing) {
         val now = withFrameNanos { it }
-        if (audio?.interrupted == true && sound != null) {
-            playing = false
-            break
-        }
         if (frame != current) {
             current = frame.coerceIn(range)
             if (frame != current) frame = current
             requestCachedPlaybackFrame(current)
-            sound = audio?.playFrames(current, fps, speed)
             requestedAt = now
             cacheRetryAt = now
             pacing.reset(now)
@@ -426,18 +418,10 @@ private suspend fun EditorState.playFramesInOrder(context: Context, range: IntRa
             }
             continue
         }
-        sound?.show(current)
-        if (sound?.canAdvance(current, current == range.last) == false) {
-            if (!timedOut) continue
-            audio?.stop()
-            sound = null
-        }
         if (!pacing.advance(now, drawn)) continue
         if (current < range.last) current++
-        else if (settings.loopingPlay) {
-            current = range.first
-            sound = audio?.playFrames(current, fps, speed)
-        } else {
+        else if (settings.loopingPlay) current = range.first
+        else {
             playing = false
             break
         }

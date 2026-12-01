@@ -313,10 +313,10 @@ internal fun List<AudioClip>.audibleAfter(startMs: Double, sound: (String) -> Bo
 
 internal fun mixStreams(
     clips: List<AudioClip>, out: FloatArray, frames: Int, t0: Double, rate: Int, quality: Int, rack: FxRack,
-    speed: Double = 1.0, stream: (AudioClip) -> LayerStream?,
+    stream: (AudioClip) -> LayerStream?,
 ) {
     java.util.Arrays.fill(out, 0, 2 * frames, 0f)
-    val dt = 1000.0 * speed / rate
+    val dt = 1000.0 / rate
     val waitUntil = System.nanoTime() + 4_000_000L
     for (clip in clips) {
         stream(clip)?.let { clip.resolveDuration(it.durationUs) }
