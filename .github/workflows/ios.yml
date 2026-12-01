@@ -65,7 +65,7 @@ jobs:
           app="${RUNNER_TEMP}/am-ios-device/Build/Products/Release-iphoneos/AbsentMotion.app"
           executable="$(plutil -extract CFBundleExecutable raw "${app}/Info.plist")"
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "${app}/Info.plist")" = "iPhoneOS"
-          xcrun lipo -verify_arch arm64 "${app}/${executable}"
+          xcrun lipo "${app}/${executable}" -verify_arch arm64
 
           staging="$(mktemp -d "${RUNNER_TEMP}/am-ios-ipa.XXXXXX")"
           mkdir "${staging}/Payload"
