@@ -59,3 +59,27 @@ jobs:
           xcodebuild -project ios/AbsentMotion.xcodeproj -scheme AbsentMotion \
             -destination 'generic/platform=iOS' -configuration Release \
             -derivedDataPath "${RUNNER_TEMP}/am-ios-device" CODE_SIGNING_ALLOWED=NO build
+      - name: Package the unsigned device IPA
+        if: github.event_name != 'pull_request'
+        run: |
+          app="${RUNNER_TEMP}/am-ios-device/Build/Products/Release-iphoneos/AbsentMotion.app"
+          executable="$(plutil -extract CFBundleExecutable raw "${app}/Info.plist")"
+          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "${app}/Info.plist")" = "iPhoneOS"
+          xcrun lipo -verify_arch arm64 "${app}/${executable}"
+
+          staging="$(mktemp -d "${RUNNER_TEMP}/am-ios-ipa.XXXXXX")"
+          mkdir "${staging}/Payload"
+          ditto "${app}" "${staging}/Payload/AbsentMotion.app"
+          ipa="${RUNNER_TEMP}/AbsentMotion-iOS-unsigned.ipa"
+          ditto -c -k --norsrc --keepParent "${staging}/Payload" "${ipa}"
+          unzip -tq "${ipa}"
+          unzip -Z1 "${ipa}" > "${staging}/entries.txt"
+          grep -Fx "Payload/AbsentMotion.app/${executable}" "${staging}/entries.txt"
+      - name: Upload the unsigned IPA
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: AbsentMotion-iOS-unsigned
+          path: ${{ runner.temp }}/AbsentMotion-iOS-unsigned.ipa
+          if-no-files-found: error
+          compression-level: 0
