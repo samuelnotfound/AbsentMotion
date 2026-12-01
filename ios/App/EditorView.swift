@@ -14,13 +14,14 @@ struct EditorView: View {
     @State private var importingImage = false
     @State private var relinkingURI: String?
     @State private var message: String?
+    @State private var exportTask: Task<Void, Never>?
+    @State private var exportedVideo: ExportedVideo?
     @State private var dragOrigin: [Double]?
     @Environment(\.scenePhase) private var phase
 
     private var project: Project { document.project }
     private var currentLayer: ProjectLayer? { selected.flatMap(project.layer) }
     private var currentFrame: Int { min(frame, project.lastFrame) }
-    private var mediaVersion: Int { media.revision }
 
     var body: some View {
         GeometryReader { geometry in
@@ -39,6 +40,9 @@ struct EditorView: View {
                     Label("Rename Project", systemImage: "pencil")
                 }
                 Menu {
+                    Button("Export Work Area", systemImage: "square.and.arrow.up") { startExport() }
+                        .disabled(project.layers.isEmpty || exportTask != nil)
+                    Divider()
                     Button("Rectangle", systemImage: "rectangle") { insert(.rectangle) }
                     Button("Circle", systemImage: "circle") { insert(.circle) }
                     Button("Text", systemImage: "textformat") { insert(.text) }
@@ -58,6 +62,23 @@ struct EditorView: View {
         }
         .onChange(of: phase) { _, next in
             if next != .active { playing = false }
+        }
+        .overlay {
+            if let exportTask {
+                VStack(spacing: 16) {
+                    ProgressView("Exporting Work Area")
+                    Button("Cancel") { exportTask.cancel() }
+                }
+                .padding(24)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .sheet(item: $exportedVideo) { video in
+            ShareLink(item: video.url, preview: SharePreview(video.title, image: Image(systemName: "film"))) {
+                Label("Share Video", systemImage: "square.and.arrow.up")
+                    .font(.headline)
+            }
+            .presentationDetents([.height(140)])
         }
         .sheet(isPresented: $inspector) {
             if let selected {
@@ -88,14 +109,15 @@ struct EditorView: View {
             let snapshot = project
             let activeFrame = currentFrame
             let selection = selected
-            let _ = mediaVersion
+            let images = media.imageFiles
             Canvas { graphics, size in
                 graphics.withCGContext { context in
                     SceneRenderer.draw(snapshot, frame: activeFrame, in: context,
                                        bounds: CGRect(origin: .zero, size: size),
-                                       image: { media.image($0) }, selected: selection)
+                                       image: { images.image($0) }, selected: selection)
                 }
             }
+            .id(media.revision)
             .background(.black)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 5).onChanged { drag in
@@ -380,6 +402,43 @@ struct EditorView: View {
         } catch {
             message = error.localizedDescription
         }
+    }
+
+    private func startExport() {
+        playing = false
+        let snapshot = project
+        guard !snapshot.layers.contains(where: { !$0.hidden && $0.unsupported }) else {
+            message = "This project uses layers or effects that the iOS renderer can’t export yet."
+            return
+        }
+        let images = media.imageFiles
+        guard snapshot.layers.flatMap(\.visibleImageReferences).allSatisfy(images.contains) else {
+            message = "Relink missing images before exporting."
+            return
+        }
+        let worker = Task.detached(priority: .userInitiated) {
+            try await VideoExport.write(snapshot, range: snapshot.workArea, images: ImageFiles())
+        }
+        exportTask = Task {
+            defer { exportTask = nil }
+            do {
+                let url = try await withTaskCancellationHandler {
+                    try await worker.value
+                } onCancel: {
+                    worker.cancel()
+                }
+                exportedVideo = ExportedVideo(url: url, title: snapshot.title)
+            } catch is CancellationError {
+            } catch {
+                message = error.localizedDescription
+            }
+        }
+    }
+
+    private struct ExportedVideo: Identifiable {
+        let url: URL
+        let title: String
+        var id: URL { url }
     }
 
     private struct TransportButton: ButtonStyle {

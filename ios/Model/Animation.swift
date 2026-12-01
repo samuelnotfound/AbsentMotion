@@ -5,7 +5,7 @@ extension ProjectNode {
         var values = track(at: time).mapComponents(defaults)
         for axis in children where axis.name == "axis" {
             if let index = Int(axis["index"] ?? ""), values.indices.contains(index),
-               let number = Double(axis.track(at: time)), number.isFinite {
+               let number = Double(axis.track(at: time).trimmingCharacters(in: .whitespaces)), number.isFinite {
                 values[index] = number
             }
         }
@@ -46,10 +46,25 @@ extension ProjectNode {
         }.joined(separator: ",")
     }
 
-    private static func ease(_ amount: Double, curve: String) -> Double {
-        let parts = curve.split(whereSeparator: \.isWhitespace)
-        if parts.first == "step", parts.count >= 2, let count = Double(parts[1]), count > 0 {
-            return floor(amount * count) / count
+    private static func ease(_ time: Double, curve: String) -> Double {
+        let words = curve.split(whereSeparator: \.isWhitespace)
+        let prefixes = words.prefix { $0 == "local" || $0 == "reverse" }
+        let reverse = !prefixes.filter { $0 == "reverse" }.count.isMultiple(of: 2)
+        let result = easeCurve(reverse ? 1 - time : time, parts: Array(words.dropFirst(prefixes.count)))
+        return reverse ? 1 - result : result
+    }
+
+    private static func easeCurve(_ amount: Double, parts: [Substring]) -> Double {
+        if parts.first == "step", parts.count == 3,
+           let length = Double(parts[1]), length.isFinite, length > 0,
+           let smoothing = Double(parts[2]), smoothing.isFinite {
+            let stair = floor(amount / length)
+            let rise = smoothing * length
+            let into = amount - stair * length - (length - rise)
+            if !stair.isFinite { return amount }
+            if rise <= 0 || into <= 0 { return length * stair }
+            let progress = into / rise
+            return length * (stair + progress * progress * (3 - 2 * progress))
         }
         guard parts.first == "cubicBezier", parts.count == 5 else { return amount }
         let points = parts.dropFirst().compactMap { Double($0) }
@@ -70,13 +85,13 @@ extension ProjectNode {
         return cubic((low + high) / 2, points[1], points[3])
     }
 
-    mutating func setNumbers(_ values: [Double], at time: Double?, tolerance: Double) {
+    mutating func setNumbers(_ values: [Double], at time: Double?, tolerance: Double, keyUnchanged: Bool) {
         let formatted = values.map { String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), $0) }
         let axes = content.indices.filter { content[$0].element?.name == "axis" }
         if !axes.isEmpty {
             let previous = numbers(at: time ?? 0, defaults: values)
             let combined = children.filter { $0.name == "kf" }
-            for index in values.indices where abs(previous[index] - values[index]) > 0.000001 {
+            for index in values.indices where (keyUnchanged && index < 2) || abs(previous[index] - values[index]) > 0.000001 {
                 let existing = axes.first { content[$0].element?["index"] == String(index) }
                 var track = existing.flatMap { content[$0].element } ?? ProjectNode(
                     name: "axis", attributes: ["index": String(index)],

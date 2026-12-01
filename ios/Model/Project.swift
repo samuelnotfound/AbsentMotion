@@ -128,6 +128,7 @@ struct Project: Equatable, Sendable {
             let radius = max(1, min(width, height) / 5)
             node.setChild(ProjectNode(name: "property", attributes: ["name": "size", "type": "vec2", "value": "\(radius),\(radius)"]))
             node["fillImage"] = imageURI
+            if imageURI != nil { node["mediaFillMode"] = "fit" }
         }
         root["totalTime"] = String(max(endTime, last))
         let index = root.content.count
@@ -152,7 +153,7 @@ struct Project: Equatable, Sendable {
             var track = transform.child(property.rawValue) ?? ProjectNode(name: property.rawValue)
             guard !track.children.contains(where: { $0.name == "valueLink" }) else { return }
             let keyTime = forceKey || !track.keyTimes.isEmpty ? Double(time - layer.start) / duration : nil
-            track.setNumbers(values, at: keyTime, tolerance: 0.001 / duration)
+            track.setNumbers(values, at: keyTime, tolerance: 0.001 / duration, keyUnchanged: forceKey)
             transform.setChild(track)
             node.setChild(transform)
         }
@@ -240,6 +241,11 @@ struct ProjectLayer: Identifiable {
     var hidden: Bool { node["hidden"] == "true" }
     var locked: Bool { node["lock"] == "all" }
     var media: String? { node["fillType"] == "media" ? node["fillImage"] : nil }
+    var visibleImageReferences: [String] {
+        if hidden { return [] }
+        return [media].compactMap { $0 } + children.flatMap(\.visibleImageReferences)
+    }
+
     var children: [Self] { node.child("scene").map { Project.layers(in: $0, parent: id) } ?? [] }
 
     func normalized(_ time: Int) -> Double { Double(time - start) / Double(max(1, end - start)) }
@@ -265,12 +271,16 @@ struct ProjectLayer: Identifiable {
     var unsupported: Bool {
         !["shape", "text", "embedScene", "nullobj"].contains(kind)
         || (kind == "shape" && !Project.basicShapes.contains(node["s"] ?? ""))
-        || ["true", "on"].contains(node["threeD"] ?? "")
+        || node["threeD"] == "true" || node["motionBlur"] == "true" || node["collapseTransforms"] == "true"
+        || node["renderSpace"] == "scene" || node["outlineShape"] != nil
+        || node["blending"] != nil && node["blending"] != "normal"
+        || node["speed"] != nil && node["speed"] != "1"
+        || node.children.contains { ["border", "shadow", "stroke", "gradient", "edge", "speedMap"].contains($0.name) }
         || node["parent"] != nil || node["link"] != nil || node["mask"] != nil
         || node["fillVideo"] != nil
         || !["none", "media", "color"].contains(node["fillType"] ?? "none")
         || node.children.contains { $0.name == "effect" && $0["hidden"] != "true" }
-        || children.contains { $0.unsupported }
+        || children.contains { !$0.hidden && $0.unsupported }
     }
 }
 

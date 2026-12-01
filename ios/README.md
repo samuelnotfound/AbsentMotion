@@ -6,7 +6,7 @@ The editor previews rectangles, circles, rounded rectangles, text and still imag
 
 Use **Relink Selected Image** in the add menu to reconnect media referenced by an imported project. Images are stored in this device's app container. When sharing XML, transfer the original image files as well.
 
-The preview can differ from other platforms for projects that use 3D, custom shapes, masks, advanced easing, effects, exact font layout or media other than still images. Unsupported XML elements and attributes remain in the saved project. The iOS app has no audio or video export yet.
+The preview can differ from other platforms for projects that use 3D, custom shapes, masks, advanced easing, effects, exact font layout or media other than still images. Unsupported XML elements and attributes remain in the saved project. Use **Export Work Area** to share a silent H.264 MP4 of a supported project. Audio and video source layers are unsupported.
 
 ## Build
 

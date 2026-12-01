@@ -17,6 +17,14 @@ permissions:
   contents: read
 
 jobs:
+  project-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Test project files and timeline
+        run: swift test --package-path ios
+
   ios:
     runs-on: macos-15
     timeout-minutes: 20
@@ -26,8 +34,6 @@ jobs:
         run: |
           sudo xcode-select --switch /Applications/Xcode_16.4.app
           xcodebuild -version
-      - name: Test project files and timeline
-        run: swift test --package-path ios
       - name: Build for iOS Simulator
         run: |
           xcodebuild -project ios/AbsentMotion.xcodeproj -scheme AbsentMotion \

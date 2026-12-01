@@ -7,7 +7,6 @@ struct SceneDocument: FileDocument {
     static let readableContentTypes: [UTType] = [.xml]
 
     var project: Project
-    var recoveryMessage: String?
 
     init() {
         project = Project(title: "Untitled Project", width: 1080, height: 1080, fps: 30)
@@ -28,6 +27,16 @@ struct SceneDocument: FileDocument {
 @MainActor
 final class ProjectMedia: ObservableObject {
     @Published private(set) var revision = 0
+    let imageFiles = ImageFiles()
+
+    func importImage(from url: URL, as uri: String) throws -> CGImage {
+        let image = try imageFiles.importImage(from: url, as: uri)
+        revision += 1
+        return image
+    }
+}
+
+final class ImageFiles {
     private let cache = NSCache<NSString, CGImage>()
 
     init() {
@@ -52,8 +61,12 @@ final class ProjectMedia: ObservableObject {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         try data.write(to: localFile(uri), options: .atomic)
         cache.setObject(image, forKey: uri as NSString, cost: image.bytesPerRow * image.height)
-        revision += 1
         return image
+    }
+
+    func contains(_ uri: String) -> Bool {
+        guard let file = try? localFile(uri) else { return false }
+        return FileManager.default.fileExists(atPath: file.path)
     }
 
     private func localFile(_ uri: String) throws -> URL {

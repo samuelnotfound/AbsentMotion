@@ -34,6 +34,12 @@ enum SceneRenderer {
                 let width = number(nested?["width"], default: 1080, limit: 16384)
                 let height = number(nested?["height"], default: 1080, limit: 16384)
                 context.translateBy(x: -width / 2, y: -height / 2)
+                let groupBounds = CGRect(x: 0, y: 0, width: width, height: height)
+                if nested?["precompose"] == "fixedResolution" { context.clip(to: groupBounds) }
+                if let background = ProjectColor(nested?["bgcolor"] ?? ""), background.component(24) > 0 {
+                    context.setFillColor(background.cgColor)
+                    context.fill(groupBounds)
+                }
                 draw(layer.children, at: layer.nestedTime(at: time), in: context, image: image)
                 context.endTransparencyLayer()
             } else {
@@ -71,7 +77,7 @@ enum SceneRenderer {
         case ".circle":
             return CGPath(ellipseIn: bounds, transform: nil)
         case ".roundrect":
-            let radius = properties.first { $0["name"] == "radius" }?.numbers(at: progress, defaults: [20])[0] ?? 20
+            let radius = properties.first { $0["name"] == "cornerRadius" }?.numbers(at: progress, defaults: [25])[0] ?? 25
             let corner = max(0, min(x, y, radius))
             return CGPath(roundedRect: bounds, cornerWidth: corner, cornerHeight: corner, transform: nil)
         default:
