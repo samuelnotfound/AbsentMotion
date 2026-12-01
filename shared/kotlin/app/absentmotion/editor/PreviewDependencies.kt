@@ -33,7 +33,7 @@ internal fun previewWorkAreaOrder(area: IntRange, playhead: Int): Sequence<Int> 
     return sequenceOf(playhead, nearest).distinct() + previewOrder(area.last, nearest, first = area.first).asSequence()
 }
 
-private val workAreaAttrs = setOf("workAreaStart", "workAreaEnd")
+private val workAreaAttrs = setOf("workAreaStart", "workAreaEnd", "workAreaStartMs", "workAreaEndMs")
 
 internal fun Scene.samePreviewFrames(other: Scene): Boolean =
     node === other.node || node.name == other.node.name && node.text == other.node.text &&

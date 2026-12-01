@@ -77,16 +77,26 @@ value class Scene(val node: XmlNode) {
     fun lastShownFrame(end: Int): Int = frameAt(end).let { if (frameTime(it) > end) it - 1 else it }
     fun showsAnyFrame(start: Int, end: Int): Boolean = firstShownFrame(start) <= lastShownFrame(end)
     val lastFrame: Int get() = frameAt(totalTime)
-    val workAreaStartFrame: Int get() = (node["workAreaStart"]?.toIntOrNull() ?: 0).coerceIn(0, lastFrame.coerceAtLeast(0))
-    val workAreaEndFrame: Int get() = (node["workAreaEnd"]?.toIntOrNull() ?: lastFrame.coerceAtLeast(0) + 1).coerceIn(workAreaStartFrame + 1, lastFrame.coerceAtLeast(0) + 1)
+    val workAreaStartFrame: Int get() = (workAreaFrame("workAreaStart") ?: 0).coerceIn(0, lastFrame.coerceAtLeast(0))
+    val workAreaEndFrame: Int get() = (workAreaFrame("workAreaEnd") ?: lastFrame.coerceAtLeast(0) + 1)
+        .coerceIn(workAreaStartFrame + 1, lastFrame.coerceAtLeast(0) + 1)
 
     val workArea: IntRange get() = workAreaStartFrame until workAreaEndFrame
+
+    private fun workAreaFrame(edge: String): Int? =
+        node[edge + "Ms"]?.toIntOrNull()?.let(::nearestFrameBoundary) ?: node[edge]?.toIntOrNull()
+
+    private fun nearestFrameBoundary(timeMs: Int): Int = Math.floorDiv(timeMs.toLong() * fps + 500L, 1000L)
+        .coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
 
     fun withWorkArea(startFrame: Int, endFrame: Int): Scene {
         val last = lastFrame.coerceAtLeast(0)
         val start = startFrame.coerceIn(0, last)
         val end = endFrame.coerceIn(start + 1, last + 1)
-        return Scene(node.with("workAreaStart", "$start").with("workAreaEnd", "$end"))
+        val startMs = node["workAreaStartMs"]?.toIntOrNull()?.takeIf { nearestFrameBoundary(it) == start } ?: frameStart(start)
+        val endMs = node["workAreaEndMs"]?.toIntOrNull()?.takeIf { nearestFrameBoundary(it) == end } ?: frameStart(end)
+        return Scene(node.with("workAreaStartMs", startMs.toString()).with("workAreaEndMs", endMs.toString())
+            .with("workAreaStart", start.toString()).with("workAreaEnd", end.toString()))
     }
 
     fun drawnFrames(start: Int, end: Int): Int = (frameAt(end) - frameAt(start - 1)).coerceAtLeast(0)
@@ -107,11 +117,18 @@ value class Scene(val node: XmlNode) {
     fun withMixing(id: Long, on: Boolean): Scene =
         (if (on) withDepthOrder(true).withPieceOrder(true) else this).update(id) { it.withMixPieces(on) }
 
-    fun withSettings(width: Int, height: Int, fps: Int, bgColor: Int) = Scene(
-        node.with("width", "$width").with("height", "$height")
-            .with("exportWidth", "$width").with("exportHeight", "$height")
-            .with("fps", "$fps").with("bgcolor", formatColor(bgColor)),
-    )
+    fun withSettings(width: Int, height: Int, fps: Int, bgColor: Int): Scene {
+        var next = node.with("width", width.toString()).with("height", height.toString())
+            .with("exportWidth", width.toString()).with("exportHeight", height.toString())
+            .with("fps", fps.toString()).with("bgcolor", formatColor(bgColor))
+        if (fps != this.fps) {
+            for (edge in listOf("workAreaStart", "workAreaEnd")) {
+                val ms = node[edge + "Ms"]?.toIntOrNull() ?: node[edge]?.toIntOrNull()?.let(::frameStart) ?: continue
+                next = next.with(edge + "Ms", ms.toString()).with(edge, Scene(next).nearestFrameBoundary(ms).toString())
+            }
+        }
+        return Scene(next)
+    }
 
     fun update(id: Long, timeMs: Int? = null, change: (Layer) -> Layer): Scene = withChildren(
         node.children.map {

@@ -19,6 +19,28 @@ class PreviewDependenciesTest {
         assertEquals(listOf(9, 7, 6, 5), previewWorkAreaOrder(5..7, 9).toList())
     }
 
+    @Test fun workAreaKeepsItsTimelineTimesAcrossFrameRatesAndAnimationEdits() {
+        val before = scene(extra = """workAreaStart="30" workAreaEnd="90"""")
+        val faster = before.withSettings(before.width, before.height, 60, before.bgColor)
+        assertEquals(60 until 180, faster.workArea)
+        assertEquals("1000", faster.node["workAreaStartMs"])
+        assertEquals("3000", faster.node["workAreaEndMs"])
+
+        val animated = faster.update(1) { layer ->
+            layer.copy(node = layer.node.withChild("transform",
+                XmlNode.parse("""<transform><rotation><kf t="0" v="0"/><kf t="1" v="45"/></rotation></transform>""")))
+        }
+        assertEquals(faster.workArea, animated.workArea)
+        assertEquals(before.workArea, animated.withSettings(animated.width, animated.height, 30, animated.bgColor).workArea)
+    }
+
+    @Test fun movingTheWorkAreaDoesNotInvalidateTheCachedPicture() {
+        val before = scene().withWorkArea(15, 40)
+        val after = before.withWorkArea(20, 50)
+        assertEquals(20 until 50, after.workArea)
+        assertTrue(before.samePreviewFrames(after))
+    }
+
     @Test fun aLocalEditRetainsAnUnchangedEarlierSection() {
         val ranges = previewDirtyRanges(scene(), scene(second = "<fillColor value=\"#ff00ff00\"/>"))
         assertTrue(ranges.any { 140 in it })
